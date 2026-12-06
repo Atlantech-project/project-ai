@@ -432,6 +432,101 @@ def test_corrected_call_sign_boundary(call_sign: str, result: str) -> None:
     assert [f.issue.code for f in findings] == expected
 
 
+# DEC-64: the registered `vessels.call_sign` is the Backend's; a different one is a WARNING.
+REGISTERED = replace(REFERENCE, vessel_call_sign="3FAB7")
+
+
+@pytest.mark.parametrize("corrected", ["9HXY2", "3FAB8"])
+def test_corrected_call_sign_that_differs_is_a_warning(corrected: str) -> None:
+    parsed = parse_baplie(READ_CASES[0].edi_path.read_bytes())
+    payload = _payload(parsed.vessel, parsed.lines)
+    payload["vessel"]["call_sign"] = corrected
+
+    findings = validate_staged_payload(payload, REGISTERED)
+    assert [(f.line_no, f.issue.severity, f.issue.code) for f in findings] == [
+        (None, "WARNING", "CALL_SIGN_MISMATCH")
+    ]
+    assert findings[0].issue.message == (
+        f"Call sign in BAPLIE file ({corrected}) differs from the registered call sign (3FAB7)"
+    )
+    assert outcome(findings) == "PARSED"
+
+
+@pytest.mark.parametrize("corrected", ["3FAB7", "3fab7", " 3FAB7 ", None, "", "   "])
+def test_corrected_call_sign_that_matches_or_is_absent_is_silent(corrected: str | None) -> None:
+    parsed = parse_baplie(READ_CASES[0].edi_path.read_bytes())
+    payload = _payload(parsed.vessel, parsed.lines)
+    payload["vessel"]["call_sign"] = corrected
+
+    assert validate_staged_payload(payload, REGISTERED) == ()
+
+
+def test_no_registered_call_sign_means_no_comparison() -> None:
+    vessel = replace(VESSEL, call_sign="9HXY2")
+    assert validate(vessel, [line()], REFERENCE) == ()
+
+
+def test_file_path_gives_no_call_sign_mismatch_yet() -> None:
+    """Until the Backend's C222 rule is known the parser reads no call sign (user, 2026-12-06)."""
+    parsed = parse_baplie(READ_CASES[0].edi_path.read_bytes())
+    assert parsed.vessel is not None and parsed.vessel.call_sign is None
+    assert validate(parsed.vessel, parsed.lines, REGISTERED) == ()
+
+
+def test_oversized_call_sign_that_differs_gives_both_issues() -> None:
+    vessel = replace(VESSEL, call_sign="A" * (CALL_SIGN_MAX + 1))
+    findings = validate(vessel, [line()], REGISTERED)
+    assert [(f.issue.severity, f.issue.code) for f in findings] == [
+        ("ERROR", "MALFORMED_CALL_SIGN"),
+        ("WARNING", "CALL_SIGN_MISMATCH"),
+    ]
+
+
+# DEC-64: the voyage numbers travel in `staged_payload.vessel` and survive a correction.
+
+
+def test_staged_payload_voyage_numbers_are_read_back() -> None:
+    parsed = parse_baplie(READ_CASES[0].edi_path.read_bytes())
+    payload = _payload(parsed.vessel, parsed.lines)
+    payload["vessel"]["voyage_number"] = "012E"
+    payload["vessel"]["loading_voyage_numbers"] = ["012W", "013W"]
+
+    vessel, _lines = read_staged_payload(payload)
+    assert vessel.voyage_number == "012E"
+    assert vessel.loading_voyage_numbers == ("012W", "013W")
+
+
+def test_staged_payload_without_voyage_numbers_still_reads() -> None:
+    parsed = parse_baplie(READ_CASES[0].edi_path.read_bytes())
+    payload = _payload(parsed.vessel, parsed.lines)  # written before DEC-64: no voyage keys
+
+    vessel, _lines = read_staged_payload(payload)
+    assert vessel.voyage_number is None
+    assert vessel.loading_voyage_numbers == ()
+
+
+@pytest.mark.parametrize(
+    ("voyage", "loading", "expected"),
+    [
+        (12, ["012W", 13, None], (None, ("012W",))),
+        (None, "012W", (None, ())),
+        ("UNKNOWN", ["unknown", "012W"], (None, ("012W",))),
+    ],
+)
+def test_staged_payload_voyage_numbers_of_the_wrong_type_are_dropped(
+    voyage: Any, loading: Any, expected: tuple[str | None, tuple[str, ...]]
+) -> None:
+    """Display-only values: nothing validates them, so a wrong type is dropped, not an issue."""
+    parsed = parse_baplie(READ_CASES[0].edi_path.read_bytes())
+    payload = _payload(parsed.vessel, parsed.lines)
+    payload["vessel"]["voyage_number"] = voyage
+    payload["vessel"]["loading_voyage_numbers"] = loading
+
+    vessel, _lines = read_staged_payload(payload)
+    assert (vessel.voyage_number, vessel.loading_voyage_numbers) == expected
+    assert validate_staged_payload(payload, REFERENCE) == ()
+
+
 @pytest.mark.parametrize("value", [12345678901, True, ["3FAB7"], {"value": "3FAB7"}])
 def test_corrected_call_sign_that_is_not_text_is_malformed(value: Any) -> None:
     parsed = parse_baplie(READ_CASES[0].edi_path.read_bytes())

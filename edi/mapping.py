@@ -35,6 +35,13 @@ KNOWN_TAGS: Final = HEADER_TAGS | CONTAINER_TAGS
 # Field mapping. The same table is used for D.95B and D.13B (the corpus layouts agree).
 VESSEL_TDT_QUALIFIER: Final = "20"
 VESSEL_ID_ELEMENT: Final = 7  # elements[7] = C222: IMO, -, agency, name
+# DEC-64 (CT-12 v1.2 proposed): the discharge voyage is TDT+20 data element 8028 and the loading
+# voyages are the header RFF+VON values. A placeholder voyage is dropped; only UNKNOWN is named
+# so far (compared without surrounding spaces, in any case). The Backend's matcher ignores the
+# same values; its full list is still to come.
+VOYAGE_ELEMENT: Final = 1  # elements[1] = 8028
+LOADING_VOYAGE_QUALIFIER: Final = "VON"  # RFF+VON:<voyage> (C506: 1153, 1154)
+VOYAGE_PLACEHOLDERS: Final = frozenset({"UNKNOWN"})
 STOWAGE_QUALIFIER: Final = "147"
 STOWAGE_DIGITS: Final = 7  # BBBRRTT
 PORT_QUALIFIERS: Final[Mapping[str, str]] = {"11": "port_of_load", "12": "port_of_discharge"}
@@ -70,6 +77,13 @@ MSG_UNTERMINATED: Final = "File is corrupted: last segment is unterminated"
 MSG_NO_UNH: Final = "UNH segment is missing"
 MSG_NO_UNT: Final = "File is truncated: UNT is missing"
 MSG_NO_UNZ: Final = "File is truncated: UNZ is missing"
+
+
+def voyage(text: str | None) -> str | None:
+    """A voyage number as written, or ``None`` when it is empty or a placeholder (DEC-64)."""
+    if text is None or not text.strip() or text.strip().upper() in VOYAGE_PLACEHOLDERS:
+        return None
+    return text
 
 
 def msg_unt_count(declared: str, counted: int) -> str:

@@ -69,9 +69,31 @@ def test_quarantined_file_writes_no_data_and_a_staged_payload() -> None:
     assert result.container_count == 0
     payload = result.staged_payload
     assert payload is not None and payload["format_version"] == "1.0"
-    assert set(payload["vessel"]) == {"imo_number", "name", "call_sign"}  # CT-12 shape
+    assert set(payload["vessel"]) == {  # CT-12 shape (v1.2 proposed, DEC-64: voyage numbers)
+        "imo_number",
+        "name",
+        "call_sign",
+        "voyage_number",
+        "loading_voyage_numbers",
+    }
+    assert payload["vessel"]["voyage_number"] == "004A"
+    assert payload["vessel"]["loading_voyage_numbers"] == []
     vessel, lines = read_staged_payload(payload)
     assert vessel.imo_number == "9123456" and len(lines) == 1
+
+
+def test_voyage_numbers_survive_a_correction_that_is_quarantined_again() -> None:
+    parsed = parse_baplie(CASES["04-imo-mismatch"].edi_path.read_bytes())
+    assert parsed.vessel is not None
+    vessel = replace(parsed.vessel, loading_voyage_numbers=("012W", "013W"))
+    first = plan_from_records(vessel, parsed.lines, CONTEXT)
+    assert first.staged_payload is not None
+
+    again = plan_from_records(*read_staged_payload(first.staged_payload), CONTEXT)
+    assert again.outcome == "QUARANTINED"
+    assert again.staged_payload is not None
+    assert again.staged_payload["vessel"]["voyage_number"] == "004A"
+    assert again.staged_payload["vessel"]["loading_voyage_numbers"] == ["012W", "013W"]
 
 
 def test_staged_payload_round_trips_through_the_correction_path() -> None:
@@ -110,16 +132,30 @@ def test_parser_warnings_are_kept_on_a_parsed_file() -> None:
     assert any(str(i["message"]).startswith("UNKNOWN_SEGMENT") for i in result.issues)
 
 
-def test_call_sign_is_filled_only_when_the_vessel_has_none() -> None:
+@pytest.mark.parametrize("registered", [None, "3FAB7"])
+def test_call_sign_is_never_filled(registered: str | None) -> None:
+    """DEC-64: `vessels.call_sign` is the Backend's; the worker never writes it."""
     parsed = parse_baplie(CASES["01-valid-221"].edi_path.read_bytes())
     assert parsed.vessel is not None
     vessel = replace(parsed.vessel, call_sign="3FAB7")
-    empty = plan_from_records(vessel, parsed.lines, CONTEXT)
-    kept = plan_from_records(vessel, parsed.lines, replace(CONTEXT, vessel_call_sign="OLD1"))
+    plan = plan_from_records(vessel, parsed.lines, replace(CONTEXT, vessel_call_sign=registered))
 
-    assert empty.vessel_fills == {"call_sign": "3FAB7"}
-    assert empty.result_detail["vessel_fields_filled"] == ["call_sign"]
-    assert kept.vessel_fills == {}
+    assert plan.outcome == "PARSED"
+    assert plan.vessel_fills == {}
+    assert plan.result_detail["vessel_fields_filled"] == []
+
+
+def test_a_different_call_sign_is_a_warning_on_a_parsed_file() -> None:
+    parsed = parse_baplie(CASES["01-valid-221"].edi_path.read_bytes())
+    assert parsed.vessel is not None
+    vessel = replace(parsed.vessel, call_sign="9HXY2")
+    plan = plan_from_records(vessel, parsed.lines, replace(CONTEXT, vessel_call_sign="3FAB7"))
+
+    assert plan.outcome == "PARSED"
+    assert plan.vessel_fills == {}
+    assert [str(i["message"]).split(":")[0] for i in plan.issues] == ["CALL_SIGN_MISMATCH"]
+    assert [i["severity"] for i in plan.issues] == ["WARNING"]
+    assert plan.result_detail["issue_counts"] == {"ERROR": 0, "WARNING": 1}
 
 
 def test_oversized_call_sign_is_quarantined_not_filled() -> None:

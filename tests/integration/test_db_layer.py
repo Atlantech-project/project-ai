@@ -348,6 +348,9 @@ UPDATE_CASES = [
     for part, rights in WRITE_RIGHTS.items()
     for table, columns in rights.update.items()
     for column in sorted(columns)
+    # DEC-64: still granted in the pinned CT-15 v1.1, but the repository refuses it (see
+    # test_call_sign_is_never_filled). Remove with the re-pin to CT-15 v1.2.
+    if (table, column) != ("vessels", "call_sign")
 ]
 
 
@@ -511,7 +514,7 @@ def test_vessel_columns_fill_only_where_null(
         call_sign="KEEP",
     )
     repository = WorkerRepository(worker, WorkerPart.EDI)
-    assert repository.fill_vessel_nulls(vessel, {"call_sign": "NEW", "flag_state": "EG"})
+    assert repository.fill_vessel_nulls(vessel, {"flag_state": "EG"})
     worker.commit()
     assert _one(root, f"SELECT call_sign, flag_state FROM vessels WHERE id = {vessel}") == (  # noqa: S608
         "KEEP",
@@ -521,6 +524,22 @@ def test_vessel_columns_fill_only_where_null(
     worker.commit()
     assert _one(root, f"SELECT flag_state FROM vessels WHERE id = {vessel}")[0] == "EG"  # noqa: S608
     assert not repository.fill_vessel_nulls(vessel + 1000, {"flag_state": "XX"})
+
+
+@pytest.mark.parametrize("values", [{"call_sign": "NEW"}, {"call_sign": "NEW", "flag_state": "EG"}])
+def test_call_sign_is_never_filled(
+    worker: WorkerConnection, root: pymysql.connections.Connection[Any], values: dict[str, str]
+) -> None:
+    """DEC-64: `vessels.call_sign` is Backend-only, even while the grant still lists it."""
+    vessel = seed_row(root, "vessels", call_sign="KEEP")
+    repository = WorkerRepository(worker, WorkerPart.EDI)
+    with pytest.raises(WriteRefused, match="call_sign"):
+        repository.fill_vessel_nulls(vessel, values)
+    worker.rollback()
+    assert _one(root, f"SELECT call_sign, flag_state FROM vessels WHERE id = {vessel}") == (  # noqa: S608
+        "KEEP",
+        None,
+    )
 
 
 def test_on_demand_and_failed_forecast_runs_are_a_workers(

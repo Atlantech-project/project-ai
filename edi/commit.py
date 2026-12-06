@@ -4,8 +4,8 @@ CT-12 v1.1 outcomes:
 
 - `REJECTED` (not a usable BAPLIE): the parser's one ERROR issue; `parse_status = FAILED`.
 - `QUARANTINED` (readable, at least one ERROR): the issues and `staged_payload`; no data rows.
-- `PARSED`: new containers, one manifest entry per line, WARNING issues, NULL vessel fields
-  filled; `parse_status = PARSED`.
+- `PARSED`: new containers, one manifest entry per line, WARNING issues; `parse_status =
+  PARSED`. No vessel column is filled: `call_sign` is the Backend's (DEC-64).
 
 The worker never writes `baplie_files.status`: the Backend activates the file and replaces the
 earlier ACTIVE one on `PARSED` (CT-12 step 5, DEC-08). The caller writes everything returned
@@ -75,6 +75,7 @@ def reference(context: FileContext) -> Reference:
         size_types={code: st.is_reefer for code, st in context.size_types.items()},
         imdg_classes=context.imdg_classes,
         stored_size_types=context.stored_size_types,
+        vessel_call_sign=context.vessel_call_sign,
     )
 
 
@@ -114,12 +115,12 @@ def _plan(
     staged = _staged_payload(vessel, lines, findings) if result == "QUARANTINED" else None
     containers: tuple[dict[str, object], ...] = ()
     manifest: tuple[dict[str, object], ...] = ()
+    # DEC-64: `call_sign` is the Backend's and nothing reads a flag state from the file, so no
+    # vessel column is filled today; `vessel_fields_filled` stays in `result_detail` (CT-12).
     fills: dict[str, object] = {}
     if result == "PARSED":
         containers = tuple(_container_row(line, context) for line in lines)
         manifest = tuple(_manifest_row(line, context.baplie_file_id) for line in lines)
-        if vessel is not None and vessel.call_sign and context.vessel_call_sign is None:
-            fills["call_sign"] = vessel.call_sign
     discharged = sum(
         1 for line in lines if context.port_code and line.port_of_discharge == context.port_code
     )
@@ -199,6 +200,9 @@ def _staged_payload(
             "imo_number": vessel.imo_number if vessel else None,
             "name": vessel.name if vessel else None,
             "call_sign": vessel.call_sign if vessel else None,
+            # CT-12 v1.2 (proposed, DEC-64): shown on the quarantine screen; same format_version.
+            "voyage_number": vessel.voyage_number if vessel else None,
+            "loading_voyage_numbers": list(vessel.loading_voyage_numbers) if vessel else [],
         },
         "lines": [
             {
