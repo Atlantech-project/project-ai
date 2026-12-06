@@ -14,7 +14,7 @@ Evidence, quoted from the user's message of 2026-12-06: "My approvals (Rashwan, 
 
 ## Summary of the change
 - **`docs/ref/ATLANTECH_Decisions.md`:** the DEC-24 summary row (Open â†’ Closed), the entry's Status row, its Decision row (the user's text) and a follow-ups list; in DEC-30, the TR-21 source cell now reads "DEC-24 (Closed 2026-12-06)" (reference only; DEC-30 stays Open). Source, Owner, Closing task, Affects, the Arabic story, Topic, Options and Recommendation of DEC-24 are unchanged.
-- **`docs/ref/ATLANTECH_Contracts.md`:** one `Proposed change` row in the CT-18 header table (**Proposed v1.2**) with the four Part 1 values and bounds, awaiting the Backend Team as reviewer. CT-18's Status row is unchanged. **Version note:** the user's message calls the proposal "v1.4" and CT-18 "approved at v1.3", but CT-18 in this repository is Approved v1.1 (2026-11-04, DEC-59), so the next minor version is v1.2. The row states the version found in the file. If the Backend's copy is at v1.3, the number should be corrected when the Backend reviews it.
+- **`docs/ref/ATLANTECH_Contracts.md`:** one `Proposed change` row in the CT-18 header table (**Proposed v1.2** on this branch, corrected to v1.4 in the DEC-27 branch) with the four Part 1 values and bounds, awaiting the Backend Team as reviewer. CT-18's Status row is unchanged. **Version note:** on the DEC-24 branch the row says Proposed v1.2, because this repository's CT-18 stops at Approved v1.1. PortHub `main` already has CT-18 Approved v1.2 (2026-12-04, DEC-61/DEC-62) and v1.3 (2026-12-06, P3-I2), so the correct number is Proposed v1.4. The fix is in the DEC-27 branch (`feature/DEC-27-tidal-constants-datum`); this copy of CT-18 is synced by the DEC-64 follow-up.
 - **`docs/tasks/status/DEC-24.md`:** this record.
 - **`docs/tasks/WORK_STATUS.md`:** this task's row.
 
@@ -30,7 +30,7 @@ Evidence, quoted from the user's message of 2026-12-06: "My approvals (Rashwan, 
 
 ## Contract / decision items
 - **DEC-24:** Closed, Option 1 (2026-12-06), approved by the AI Team (Rashwan).
-- **CT-18:** Proposed v1.2 `Proposed change` row; awaits the Backend Team (reviewer). CT-18 stays Approved v1.1.
+- **CT-18:** Proposed v1.2 `Proposed change` row on this branch (corrected to v1.4 in the DEC-27 branch); awaits the Backend Team (reviewer). CT-18 stays Approved v1.1.
 - **DEC-30 TR-21:** reference only; DEC-30 stays Open.
 
 ## Review findings
@@ -41,5 +41,5 @@ Local manual review of the diff in this session: the changed lines are exactly t
 2. The horizon stays within the providers' forecast length (DEC-26).
 3. Marine Safety Officer review when available.
 4. The values go into `contracts/ai/seed-spec.json` with the next AI-009 delivery.
-5. CT-18 version number mismatch with the user's message (see above).
+5. CT-18 version number: corrected from v1.2 to v1.4 in the DEC-27 branch (see the version note).
 - PortHub is not touched in this task.
