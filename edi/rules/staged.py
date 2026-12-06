@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
+from edi.mapping import voyage
 from edi.records import FullEmpty, Oog, ParsedLine, ParsedVessel, Stowage
 from edi.rules.checks import Finding, Reference, validate
 
@@ -46,6 +47,7 @@ def read_staged_payload(payload: Mapping[str, Any]) -> tuple[ParsedVessel, tuple
             if call_sign_value is not None and not isinstance(call_sign_value, str)
             else {}
         ),
+        **_voyages(vessel_data),
     )
     lines = []
     for index, item in enumerate(lines_data, start=1):
@@ -53,6 +55,19 @@ def read_staged_payload(payload: Mapping[str, Any]) -> tuple[ParsedVessel, tuple
             raise StagedPayloadError(f"line {index} is not an object")
         lines.append(_line(item, index))
     return vessel, tuple(lines)
+
+
+def _voyages(vessel_data: Mapping[str, Any]) -> dict[str, Any]:
+    """DEC-64 voyage numbers, kept through a correction. They are display only and no rule
+    checks them, so a value of the wrong JSON type is dropped rather than reported. A payload
+    written before DEC-64 has neither key."""
+    loading = vessel_data.get("loading_voyage_numbers")
+    items = loading if isinstance(loading, list) else []
+    kept = (voyage(item) for item in items if isinstance(item, str))
+    return {
+        "voyage_number": voyage(_text(vessel_data.get("voyage_number"))),
+        "loading_voyage_numbers": tuple(item for item in kept if item is not None),
+    }
 
 
 def validate_staged_payload(

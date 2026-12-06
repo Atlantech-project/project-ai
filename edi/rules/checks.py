@@ -40,6 +40,9 @@ SIZE_TYPE_CHANGED: Final = "SIZE_TYPE_CHANGED"
 # Approved 2026-11-22 (AI-031 task decision item 10, R12): a call sign `vessels.call_sign` cannot
 # store, or one that is not text. Listing in CT-24 is pending with the QA Team (INT-Q2).
 MALFORMED_CALL_SIGN: Final = "MALFORMED_CALL_SIGN"
+# Proposed (DEC-64, CT-12 v1.2 proposed): a call sign that differs from the registered
+# `vessels.call_sign` is a WARNING. The code name is proposed for CT-24 (QA Team).
+CALL_SIGN_MISMATCH: Final = "CALL_SIGN_MISMATCH"
 
 # `chk_cme_pol` / `chk_cme_pod` (schema): five characters, country then location.
 _UNLOCODE: Final = re.compile(r"[A-Z]{2}[A-Z2-9]{3}")
@@ -54,7 +57,8 @@ _OOG_SIDES: Final = ("front", "back", "right", "left", "height")
 # larger value cannot be written, so it is an ERROR here rather than a database error in AI-032.
 INT_COLUMN_MAX: Final = 2_147_483_647
 # `vessels.call_sign` is `varchar(10)` (utf8mb4 counts characters, like `len`). Only a staff
-# correction can supply a call sign: the parser reads the IMO and name from TDT only.
+# correction can supply a call sign: the parser reads the IMO and name from TDT only. R12 is kept
+# as approved (user, 2026-12-06) although the worker no longer writes the column (DEC-64).
 CALL_SIGN_MAX_LENGTH: Final = 10
 
 Outcome = Literal["PARSED", "QUARANTINED"]
@@ -76,6 +80,7 @@ class Reference:
     size_types: Mapping[str, bool]
     imdg_classes: frozenset[str]
     stored_size_types: Mapping[str, str] = field(default_factory=dict)
+    vessel_call_sign: str | None = None  # `vessels.call_sign` (DEC-64: required, the Backend's)
 
 
 @dataclass(frozen=True)
@@ -175,6 +180,17 @@ def _vessel_findings(vessel: ParsedVessel | None, reference: Reference) -> Itera
             f"{CALL_SIGN_MAX_LENGTH}"
         )
         yield Finding(None, ParseIssue("ERROR", MALFORMED_CALL_SIGN, ref, message))
+    if (
+        call_sign is not None
+        and call_sign.strip()  # a blank correction is no call sign, as an empty one is
+        and reference.vessel_call_sign is not None
+        and _same_name(call_sign) != _same_name(reference.vessel_call_sign)
+    ):
+        message = (
+            f"Call sign in BAPLIE file ({call_sign}) differs from the registered call sign "
+            f"({reference.vessel_call_sign})"
+        )
+        yield Finding(None, ParseIssue("WARNING", CALL_SIGN_MISMATCH, ref, message))
 
 
 def _same_name(name: str) -> str:

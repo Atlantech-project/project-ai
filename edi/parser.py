@@ -8,7 +8,7 @@ and unknown segments (WARNING). Content checks belong to AI-031.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 from edi import mapping as m
@@ -132,6 +132,7 @@ def _walk(
     body: list[Segment], chars: ServiceChars
 ) -> tuple[ParsedVessel, tuple[ParsedLine, ...], tuple[ParseIssue, ...]]:
     vessel = ParsedVessel(None, None, None, None)
+    loading_voyages: list[str] = []
     builders: list[_LineBuilder] = []
     issues: list[ParseIssue] = []
 
@@ -147,6 +148,11 @@ def _walk(
         if tag == "TDT" and qualifier == m.VESSEL_TDT_QUALIFIER:
             if vessel.segment_ref is None:
                 vessel = _vessel(segment)
+            continue
+        if tag == "RFF" and qualifier == m.LOADING_VOYAGE_QUALIFIER and not builders:
+            loading = m.voyage(_component(segment, 0, 1))
+            if loading is not None:
+                loading_voyages.append(loading)
             continue
 
         starts_stowage = tag == "LOC" and qualifier == m.STOWAGE_QUALIFIER
@@ -165,6 +171,7 @@ def _walk(
         _map(builders[-1], segment, qualifier, chars)
 
     lines = tuple(builder.build(n) for n, builder in enumerate(builders, start=1))
+    vessel = replace(vessel, loading_voyage_numbers=tuple(loading_voyages))
     return vessel, lines, tuple(issues)
 
 
@@ -176,9 +183,12 @@ def _component(segment: Segment, element: int, component: int) -> str:
 
 
 def _vessel(segment: Segment) -> ParsedVessel:
+    """IMO, name and discharge voyage of the header TDT+20. No call sign: the C222 rule that
+    tells a call sign from an IMO is still to come from the Backend (DEC-64)."""
     imo = _component(segment, m.VESSEL_ID_ELEMENT, 0)
     name = _component(segment, m.VESSEL_ID_ELEMENT, 3)
-    return ParsedVessel(imo or None, name or None, None, segment.text)
+    voyage = m.voyage(_component(segment, m.VOYAGE_ELEMENT, 0))
+    return ParsedVessel(imo or None, name or None, None, segment.text, voyage_number=voyage)
 
 
 def _map(line: _LineBuilder, segment: Segment, qualifier: str, chars: ServiceChars) -> None:

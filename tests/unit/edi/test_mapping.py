@@ -29,12 +29,70 @@ def _line(*segments: str) -> ParsedLine:
 
 def test_vessel_from_tdt() -> None:
     result = parse_baplie(message(TDT))
-    assert result.vessel == ParsedVessel("9811000", "MSC ALEXANDRIA", None, TDT)
+    assert result.vessel == ParsedVessel(
+        "9811000", "MSC ALEXANDRIA", None, TDT, voyage_number="001A"
+    )
 
 
 def test_no_tdt_gives_empty_vessel() -> None:
     result = parse_baplie(message(*CONTAINER_A))
     assert result.vessel == ParsedVessel(None, None, None, None)
+    assert result.vessel.voyage_number is None
+    assert result.vessel.loading_voyage_numbers == ()
+
+
+# --- Voyage numbers (DEC-64): TDT+20 8028 and the header RFF+VON values ---------------------
+
+
+def _vessel(*segments: str) -> ParsedVessel:
+    result = parse_baplie(message(*segments))
+    assert result.outcome == "READ" and result.vessel is not None
+    return result.vessel
+
+
+def test_voyage_numbers_from_the_header() -> None:
+    vessel = _vessel(TDT, "RFF+VON:012W", "RFF+VON:013W", *CONTAINER_A)
+    assert vessel.voyage_number == "001A"
+    assert vessel.loading_voyage_numbers == ("012W", "013W")
+
+
+def test_rff_von_before_the_tdt_is_still_header() -> None:
+    vessel = _vessel("RFF+VON:012W", TDT, *CONTAINER_A)
+    assert vessel.loading_voyage_numbers == ("012W",)
+
+
+def test_voyage_numbers_are_kept_as_written() -> None:
+    vessel = _vessel(TDT.replace("+001A+", "+v 01a+"), "RFF+VON:012w", *CONTAINER_A)
+    assert vessel.voyage_number == "v 01a"
+    assert vessel.loading_voyage_numbers == ("012w",)
+
+
+@pytest.mark.parametrize("placeholder", ["UNKNOWN", "unknown", " Unknown "])
+def test_voyage_placeholder_is_dropped(placeholder: str) -> None:
+    tdt = TDT.replace("+001A+", f"+{placeholder}+")
+    vessel = _vessel(tdt, f"RFF+VON:{placeholder}", "RFF+VON:012W", *CONTAINER_A)
+    assert vessel.voyage_number is None
+    assert vessel.loading_voyage_numbers == ("012W",)
+
+
+def test_missing_voyage_values() -> None:
+    vessel = _vessel(TDT.replace("+001A+", "++"), "RFF+VON", "RFF+VON:", *CONTAINER_A)
+    assert vessel.voyage_number is None
+    assert vessel.loading_voyage_numbers == ()
+
+
+def test_only_header_rff_von_counts() -> None:
+    result = parse_baplie(message(TDT, "RFF+BM:123", *CONTAINER_A, "RFF+VON:099X"))
+    assert result.vessel is not None
+    assert result.vessel.loading_voyage_numbers == ()
+    assert result.issues == ()  # RFF is a known segment: no warning
+    assert len(result.lines) == 1
+
+
+def test_only_the_first_tdt_gives_the_voyage() -> None:
+    second = TDT.replace("+001A+", "+999Z+").replace("9811000", "9123456")
+    vessel = _vessel(TDT, second, *CONTAINER_A)
+    assert vessel.voyage_number == "001A"
 
 
 def test_full_line() -> None:

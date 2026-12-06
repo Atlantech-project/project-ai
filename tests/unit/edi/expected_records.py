@@ -15,7 +15,7 @@ DISCHARGE = "LOC+12+EGDAM:139:6"
 
 def _vessel(voyage: str) -> ParsedVessel:
     tdt = f"TDT+20+{voyage}+1++MSC:172:20+++9811000::11:MSC ALEXANDRIA"
-    return ParsedVessel("9811000", "MSC ALEXANDRIA", None, tdt)
+    return ParsedVessel("9811000", "MSC ALEXANDRIA", None, tdt, voyage_number=voyage)
 
 
 def _line(
