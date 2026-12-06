@@ -41,7 +41,7 @@ This file lists every decision that must be closed before implementation, every 
 | DEC-21 | Phase 1 delay-risk rule | AI Team | Closed | Sprint 3 |
 | DEC-22 | Financial-impact data in ranking | AI Team | Closed | Sprint 4 |
 | DEC-23 | Objective terms, weights and number of options | AI Team | Closed | Sprint 1 |
-| DEC-24 | Part 1 settings: horizon, time step, minimum window, slot | AI Team | Open | Sprint 4 |
+| DEC-24 | Part 1 settings: horizon, time step, minimum window, slot | AI Team | Closed | Sprint 4 |
 | DEC-25 | Uncertainty margin and window confidence | AI Team | Closed | Sprint 3 |
 | DEC-26 | Weather and marine providers | AI Team | Open | Sprint 4 |
 | DEC-27 | Tidal constants source, datum and reference | AI Team | Open | Sprint 4 |
@@ -874,10 +874,10 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 | --- | --- |
 | Source | OD-09 |
 | Owner | AI Team |
-| Status | Open |
+| Status | Closed |
 | Closing task | DEC-24 · Sprint 4 |
 | Affects | AI-047 · AI-048 |
-| Decision | ______ |
+| Decision | Closed (2026-12-06): Option 1. port_settings (CT-18 §4): part1_assessment_horizon_hours = 72 (min 24, max 168), part1_time_step_minutes = 30 (10–60), part1_min_window_minutes = 60 (30–240, a multiple of the step), demand_slot_minutes = 60 (30–240). The PORT_GM can change them within these bounds without code. Approved by the AI Team (Rashwan), 2026-12-06. |
 
 <div dir="rtl">
 
@@ -892,6 +892,13 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 1. Horizon 72 hours, step 30 minutes, minimum window 60 minutes, demand slot 60 minutes (proposed).
 
 **Recommendation.** Approve the proposed values as `port_settings` keys, changeable later without code.
+
+**Follow-ups (they don't reopen DEC-24):**
+
+- AI-048 decides how hourly forecast values are used at 30-minute steps, and the gap tolerance (DEC-30 TR-21).
+- The horizon stays within the providers' forecast length (DEC-26).
+- Marine Safety Officer review when available.
+- The values go into `contracts/ai/seed-spec.json` with the next AI-009 delivery.
 
 ### DEC-25 · Uncertainty margin and window confidence
 
@@ -1182,7 +1189,7 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 | TR-18 | Worker restart time and availability | DEFERRED | — | No non-NFR source; CT-16 raises an alert when a worker is DOWN for more than 2 minutes | AI Team; consulted: Backend Team | AI-090 |
 | TR-19 | Evaluation key question (not a threshold) | REFERENCE | — | Master_Context §4 (Port Authority daily bulletin): whether the port can handle more than about 26 vessels a day, assessed experimentally, not a pass/fail limit | AI Team | AI-084 |
 | TR-20 | Deviation significance per operation type (UML AD-16 D1) | REFERENCE | — | DEC-09 (Open, Sprint 6); a Port Admin setting | Backend Team | — |
-| TR-21 | Part 1 horizon, time step, minimum window, demand slot, gap tolerance | REFERENCE | — | DEC-24 (Open) | AI Team | — |
+| TR-21 | Part 1 horizon, time step, minimum window, demand slot, gap tolerance | REFERENCE | — | DEC-24 (Closed 2026-12-06) | AI Team | — |
 | TR-22 | Uncertainty margin and window confidence | REFERENCE | — | DEC-25 (Closed 2026-11-05; the MVP uses zero margin and `confidence` NULL) | AI Team | — |
 | TR-23 | Tug count per vessel | REFERENCE | — | DEC-20 (Closed, interim tables) | AI Team | — |
 | TR-24 | `run_stale_after_seconds` | REFERENCE | — | CT-18 §4 and §7 (the AI Team supplies it with its calculation) | AI Team | — |
