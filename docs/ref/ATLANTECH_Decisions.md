@@ -43,7 +43,7 @@ This file lists every decision that must be closed before implementation, every 
 | DEC-23 | Objective terms, weights and number of options | AI Team | Closed | Sprint 1 |
 | DEC-24 | Part 1 settings: horizon, time step, minimum window, slot | AI Team | Closed | Sprint 4 |
 | DEC-25 | Uncertainty margin and window confidence | AI Team | Closed | Sprint 3 |
-| DEC-26 | Weather and marine providers | AI Team | Open | Sprint 4 |
+| DEC-26 | Weather and marine providers | AI Team | Closed | Sprint 4 |
 | DEC-27 | Tidal constants source, datum and reference | AI Team | Open | Sprint 4 |
 | DEC-28 | Definition of moves | AI Team | Closed | Sprint 3 |
 | DEC-29 | Yard recommendation method, objective and confidence | AI Team | Closed | Sprint 3 |
@@ -953,10 +953,10 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 | --- | --- |
 | Source | OD-12 · RSK-04 |
 | Owner | AI Team |
-| Status | Open |
+| Status | Closed |
 | Closing task | DEC-26 · Sprint 4 |
 | Affects | AI-020 · AI-040 |
-| Decision | ______ |
+| Decision | Closed (2026-12-06): Primary Open-Meteo (Forecast API: wind speed, gust, wind direction, visibility; Marine API: wave height, period and direction, ocean current, sea level). Secondary Stormglass (weather point API and sea level). Free tiers are for development and tests only (both are non-commercial); each provider needs a commercial plan before production use. Open-Meteo data is CC BY 4.0 and is credited. A variable a provider does not supply is stored as NULL (a gap), never a default. Both providers give sea level relative to mean sea level, including tide; it is converted to the tide datum (DEC-27) with the recorded MSL-above-LAT offset before it is written to environment_forecast_points.sea_level, and stays NULL while no offset is recorded. AI-020 records the variable, unit, horizon and licence comparison and the recorded sample payloads. Approved by the AI Team (Rashwan), 2026-12-06. |
 
 <div dir="rtl">
 
@@ -971,6 +971,14 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 1. Open-Meteo (Forecast + Marine) as primary, and a second provider as fallback after comparing licence and coverage.
 
 **Recommendation.** Compare 2 or 3 providers on variables, licence and coverage for Damietta, and pick two in Sprint 1.
+
+**Follow-ups (they don't reopen DEC-26):**
+
+- Buy the commercial plans before production (AI Team with the project lead).
+- Outbound internet from the port server (AIBD-031).
+- `weather_pull_hours` = 6 (backlog AI-040).
+- Open-Meteo says the coastal accuracy of its tides and currents is limited: checked in AI-043.
+- DEC-21 follow-up 5 (Open-Meteo commercial licence) is answered here.
 
 ### DEC-27 · Tidal constants source, datum and reference
 
