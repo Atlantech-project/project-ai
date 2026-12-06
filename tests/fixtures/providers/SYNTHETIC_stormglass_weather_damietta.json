@@ -1,0 +1,113 @@
+{
+  "_synthetic": "SYNTHETIC: hand-made from the Stormglass documentation (docs.stormglass.io, endpoints/weather-point, read 2026-12-06); not a recorded payload. No API key was available (STORMGLASS_API_KEY not set). Replace with a recorded payload via tools/providers/record_payloads.py.",
+  "hours": [
+    {
+      "time": "2026-12-06T00:00:00+00:00",
+      "windSpeed": {
+        "sg": 2.0,
+        "noaa": 9.99
+      },
+      "gust": {
+        "sg": 4.0
+      },
+      "windDirection": {
+        "sg": 350.0
+      },
+      "visibility": {
+        "sg": 24.0
+      }
+    },
+    {
+      "time": "2026-12-06T01:00:00+00:00",
+      "windSpeed": {
+        "sg": 2.5,
+        "noaa": 9.99
+      },
+      "gust": {
+        "sg": 4.5
+      },
+      "windDirection": {
+        "sg": 355.5
+      },
+      "visibility": {
+        "sg": 23.0
+      }
+    },
+    {
+      "time": "2026-12-06T02:00:00+00:00",
+      "windSpeed": {
+        "sg": 3.0,
+        "noaa": 9.99
+      },
+      "gust": {
+        "sg": 5.0
+      },
+      "windDirection": {
+        "sg": 0.0
+      }
+    },
+    {
+      "time": "2026-12-06T03:00:00+00:00",
+      "windSpeed": {
+        "sg": 3.5,
+        "noaa": 9.99
+      },
+      "gust": {
+        "sg": 5.5
+      },
+      "windDirection": {
+        "sg": 10.0
+      },
+      "visibility": {
+        "sg": 21.0
+      }
+    },
+    {
+      "time": "2026-12-06T04:00:00+00:00",
+      "windSpeed": {
+        "sg": 4.0,
+        "noaa": 9.99
+      },
+      "gust": {
+        "sg": 6.0
+      },
+      "windDirection": {
+        "sg": 20.0
+      },
+      "visibility": {
+        "sg": 20.0
+      }
+    },
+    {
+      "time": "2026-12-06T05:00:00+00:00",
+      "windSpeed": {
+        "sg": 4.5,
+        "noaa": 9.99
+      },
+      "gust": {
+        "sg": 6.5
+      },
+      "windDirection": {
+        "sg": 30.0
+      },
+      "visibility": {
+        "sg": 19.0
+      }
+    }
+  ],
+  "meta": {
+    "cost": 1,
+    "dailyQuota": 10,
+    "requestCount": 1,
+    "lat": 31.46,
+    "lng": 31.76,
+    "params": [
+      "windSpeed",
+      "gust",
+      "windDirection",
+      "visibility"
+    ],
+    "start": "2026-12-06 00:00",
+    "end": "2026-12-06 05:00"
+  }
+}
