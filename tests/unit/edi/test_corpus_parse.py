@@ -145,4 +145,4 @@ def test_imo_mismatch_file_keeps_its_own_imo() -> None:
     case = next(c for c in CASES if c.name == "04-imo-mismatch")
     vessel = parse_baplie(case.edi_path.read_bytes()).vessel
     assert vessel is not None
-    assert vessel.imo_number == "9123456"
+    assert vessel.imo_number == "9123453"

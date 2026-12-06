@@ -1,6 +1,6 @@
 # ATLANTECH — Decisions, Conflicts and Open Points
 
-This file lists every decision that must be closed before implementation, every conflict between the source documents, and every open point. Each item has a fixed ID from `DEC-01` to `DEC-60`.
+This file lists every decision that must be closed before implementation, every conflict between the source documents, and every open point. Each item has a fixed ID from `DEC-01` to `DEC-64`.
 
 - **Closing task:** has the same ID as the item and belongs to the owner team. It sits in the sprint where the first task that needs the decision starts, and is closed at that sprint's FRR or earlier.
 - **Status:** `Open` needs a decision by its closing sprint. `Closed` is already settled and kept for reference.
@@ -55,10 +55,10 @@ This file lists every decision that must be closed before implementation, every 
 | DEC-35 | Sign-in identifier | Backend Team | Closed | Sprint 1 |
 | DEC-36 | One role per user vs role history | Backend Team | Closed | Sprint 2 |
 | DEC-37 | "Reject with reason" on P-44 and P-47 | Backend Team | Open | Sprint 6 |
-| DEC-38 | Where to activate the tide constituent set | UI/UX Team | Open | Sprint 3 |
+| DEC-38 | Where to activate the tide constituent set | UI/UX Team | Closed | Sprint 3 |
 | DEC-39 | CT Supervisor status list | Backend Team | Closed | Sprint 6 |
 | DEC-40 | Mobile Acknowledge event type and payload | Backend Team | Closed | Sprint 6 |
-| DEC-41 | Automatic sync right after saving an event while online | Mobile Team | Open | Sprint 4 |
+| DEC-41 | Automatic sync right after saving an event while online | Mobile Team | Closed | Sprint 4 |
 | DEC-42 | Staff pages on the tablet and a provisioning screen | Leads Council | Closed | Sprint 2 |
 | DEC-43 | Recommendation confidence field on P-38 | AI Team | Open | Sprint 6 |
 | DEC-44 | Storing the clock-skew review note | Backend Team | Closed | Sprint 6 |
@@ -78,6 +78,10 @@ This file lists every decision that must be closed before implementation, every 
 | DEC-58 | Field task details from the CT-07 Mobile review | Backend Team | Closed | — |
 | DEC-59 | `port_settings` min and max, and CHAMPION `deployed_at` | Backend Team | Closed | Sprint 2 |
 | DEC-60 | Mobile sign-in from a revoked device | Backend Team | Closed | P1-C3 |
+| DEC-61 | Yard zone type `EMPTY` | Backend Team | Closed | P2-F4 |
+| DEC-62 | Berthing request limits as Backend `port_settings` keys | Backend Team | Closed | P3-G1 |
+| DEC-63 | Server log of mobile sync events and event history by period | Backend Team | Closed | P5-O2 |
+| DEC-64 | BAPLIE auto-match by vessel and carrier voyage | Leads Council | Closed | P3-H2 |
 
 ## Backend–AI integration decisions
 
@@ -298,7 +302,7 @@ This file lists every decision that must be closed before implementation, every 
 | `w_part1` | `queue:part1` + Part 1 scheduler (weather pull, daily tide, demand forecast) | `entry_window_proposals` · `feasible_windows` · `blocked_periods` · `forecast_runs` (SCHEDULED / ON_DEMAND) · `environment_forecast_points` · `tide_prediction_runs` · `tide_prediction_points` · `demand_forecast_slots` | `part1_runs` (`status`, `outcome`, `retry_count`, `entry_window_proposal_id`, `started_at`, `finished_at`) on its own run only |
 | `w_part2` | `queue:part2` | `solver_run_model_versions` · `recommendations` · `recommendation_options` · `recommendation_option_tugs` · `recommendation_rationale_factors` | `solver_runs` (`status`, `objective_value`, `solve_time_ms`, `solver_version`, `result_detail`, `started_at`, `finished_at`) |
 | `w_yard` | `queue:yard` | `yard_placement_items` | `yard_runs` (`status`, `outcome`, `error_category`, `result_detail`, `worker_version`, `started_at`, `finished_at`) · `terminal_recommendations` (`lifecycle_status`, `confidence`, `rationale_template_id`, `rationale_params`, `failure_reason`) |
-| `w_edi` | `queue:edi` (parse and BAPLIE correction) | `baplie_parse_issues` · `containers` (new numbers only) · `container_manifest_entries` | `baplie_parse_runs` (`status`, `outcome`, `error_category`, `retry_count`, `container_count`, `result_detail`, `worker_version`, `started_at`, `finished_at`) · `baplie_files` (`parse_status`, `staged_payload`) · `vessels` (`call_sign`, `flag_state`, only when NULL) |
+| `w_edi` | `queue:edi` (parse and BAPLIE correction) | `baplie_parse_issues` · `containers` (new numbers only) · `container_manifest_entries` | `baplie_parse_runs` (`status`, `outcome`, `error_category`, `retry_count`, `container_count`, `result_detail`, `worker_version`, `started_at`, `finished_at`) · `baplie_files` (`parse_status`, `staged_payload`) · `vessels` (`flag_state`, only when NULL; `call_sign` removed by DEC-64) |
 | `w_validate` | `queue:validate` (override and yard-adjustment validation) | — | — |
 | `w_part3` | Part 3 scheduler (host per DEC-31) | `evaluation_metrics` · `drift_measurements` | — |
 
@@ -1093,7 +1097,7 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 
 **Open items (follow-ups; they don't reopen the decision):**
 
-1. **G-01, Backend:** onward vessel and its ETA per container (nullable columns on `container_manifest_entries`, CT-12 optional fields), after a real BAPLIE confirms the data; AI-030 parses them. Until then rule 2(a) has no data. The Leads Council provides a real BAPLIE.
+1. **G-01, Backend:** onward vessel and its ETA per container (nullable columns on `container_manifest_entries`, CT-12 optional fields), after a real BAPLIE confirms the data; AI-030 parses them. Until then rule 2(a) has no data. The Leads Council provides a real BAPLIE. **Narrowed by DEC-64 (2026-12-05):** no BAPLIE version carries an onward ETA (SMDG 2.2.1 and 3.1.1), so there is no onward-ETA column and rule 2(a) never reaches its BAPLIE fallback; it takes the onward vessel's ETA from that vessel's own berthing request, found by vessel + carrier voyage. The onward vessel (IMO, call sign, name, voyage) comes only from the optional BAPLIE 3.1.1 container `TDT+30`, and the onward port from `LOC+83`, `LOC+13` or `LOC+152`. None of the 14 public samples has a container `TDT+30`, so a real BAPLIE from the port is still needed before these columns are built.
 2. **G-02, Backend + Mobile:** the CT Supervisor records container placement and removal (slot and time) from the tablet; FR-YD-04 and FR-YD-05 are updated. Approved as an MVP feature by the Leads Council, 2026-11-06. Backend plan (2026-11-07): Sprint 6, in order: CT-07 event type, `yard_slot_events` migration and tablet page design; Backend handler (new CT Supervisor ability, idempotent apply, audit, refusal reasons), slot check at accept and export, occupancy read in AI-066; Mobile tablet screen; QA. The tablet identifies the container by its number (ISO 6346) and the slot by block, bay, row and tier. The placement screen is a field-role page and is not covered by DEC-42 (Leads Council, 2026-11-07). Until Sprint 6 the solver is tested on the G-03 demo yard only, and its results are not fit for production.
 3. **G-03, Backend:** creating all slots of a block, and a Damietta demo yard (P2-F4, Sprint 3).
 4. **G-04, Backend:** two-slot representation for 40 / 45 ft containers (tentative: `yard_slots.container_part` 1 or 2, UNIQUE (`container_id`, `container_part`), second slot = bay + 1). Terminal operations: Damietta's yard bay numbering.
@@ -1412,10 +1416,10 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 | --- | --- |
 | Source | Screens P-59 · P2-F5 |
 | Owner | UI/UX Team |
-| Status | Open |
+| Status | Closed |
 | Closing task | DEC-38 · Sprint 3 |
 | Affects | P2-F5 · FE-076 |
-| Decision | ______ |
+| Decision | Closed (recorded 2026-12-04; agreed with the UI/UX Team, reported by the Backend lead Marwan): Option 1. The tide constituent set is activated on P-59 by the Marine Safety Officer (ability `safety-constraints.manage`, role matrix on `develop`). The navigation channel and its `depth_datum` stay with the Port Admin on P-26 (FR-MD-02, P2-F1). Activation is refused with 422 when the set's `datum_reference` differs from an active navigation channel or any berth `depth_datum` (P2-F5); only one set is active. |
 
 <div dir="rtl">
 
@@ -1489,10 +1493,10 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 | --- | --- |
 | Source | Flutter F4 (suggested) |
 | Owner | Mobile Team |
-| Status | Open |
+| Status | Closed |
 | Closing task | DEC-41 · Sprint 4 |
 | Affects | MB-F4A |
-| Decision | ______ |
+| Decision | Closed (2026-12-04, Mobile Team): Option 1. When the app is online, it starts a sync cycle right after an event is saved in the Outbox. Pending events are also sent when the connection comes back, at app start, and every 30 s while any are left. Built in MB-F4A (mobile commit 44b7693). |
 
 <div dir="rtl">
 
@@ -1941,6 +1945,112 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 
 **Recommendation.** Option 1, chosen by the Backend lead on 2026-11-01: revoking a lost or stolen tablet only works if the device cannot sign itself back in. The code name was proposed by the developer on 2026-11-05.
 
+### DEC-61 · Yard zone type `EMPTY`
+
+| | |
+| --- | --- |
+| Source | P2-F4 · FR-MD-12 |
+| Owner | Backend Team |
+| Status | Closed |
+| Closing task | P2-F4 |
+| Affects | P2-F4 · CT-18 · AI yard solver |
+| Decision | Closed (2026-11-30): add the yard zone type `EMPTY` (name "Empty containers", `zone_detail = NONE`) to `reference-seed.json`, `spec_version` 1.1. Approved by the Backend lead; the AI Team review is pending and any change they ask for is made then. |
+
+<div dir="rtl">
+
+**القصة.** الـ yard محتاج zone للحاويات الفاضية، والأنواع المزروعة مافيهاش.
+
+</div>
+
+**Topic.** FR-MD-12 lists an "empty" zone; the seeded zone types have none and `zone_detail` has no EMPTY value.
+
+**Options:**
+
+1. A new zone type `EMPTY` with `zone_detail = NONE`.
+2. Use a `GENERAL` zone for empty stacks and record a gap.
+
+**Recommendation.** Option 1.
+
+### DEC-62 · Berthing request limits as Backend `port_settings` keys
+
+| | |
+| --- | --- |
+| Source | P3-G1 (G1-Q13) · CT-18 |
+| Owner | Backend Team |
+| Status | Closed |
+| Closing task | P3-G1 |
+| Affects | P3-G1 · P3-G3 · P2-F1 · CT-18 |
+| Decision | Closed (2026-11-29): Option 1. `berthing_same_call_window_hours` (INT, 48, min 1, max 168) and `berthing_eta_past_tolerance_hours` (INT, 6, min 0, max 72) are Backend `port_settings` keys; a missing or invalid row answers 503. Approved by the Backend lead; the AI Team review is pending (workers read only their own keys). |
+
+<div dir="rtl">
+
+**القصة.** حدود طلب الرسو (فترة الطلب المكرر لنفس السفينة، والسماح لـ ETA في الماضي) لازم تتغير من غير deploy.
+
+</div>
+
+**Topic.** The same-call window (48 h) and the past tolerance of the ETA (6 h) must be changeable without a deploy.
+
+**Options:**
+
+1. Two Backend `port_settings` keys; a missing or invalid row is 503.
+2. Constants in the code.
+
+**Recommendation.** Option 1.
+
+### DEC-63 · Server log of mobile sync events and event history by period
+
+| | |
+| --- | --- |
+| Source | CT-07 · FR-MB-02 · FR-EX-06 · Mobile Team request (MB-F4A, MB-P56), 2026-12-04 |
+| Owner | Backend Team |
+| Status | Closed |
+| Closing task | P5-O2 |
+| Affects | CT-07 (v1.2) · CT-17 (new table `sync_event_logs`) · P5-O2 · MB-P56 · FR-MB-02 |
+| Decision | Closed (2026-12-06): Option 1, approved by the Backend lead and the Mobile Team (Farouk) on PortHub PR #84. Every event answered by `POST /api/v1/sync/events` is kept 12 months in `sync_event_logs` (one row per `client_event_id`, first result), and `GET /api/v1/sync/events?from=&to=` returns the caller's own events for at most 31 days. Built in P5-O2; detail in CT-07 v1.2 section 5. |
+
+<div dir="rtl">
+
+**القصة.** التابلت بيمسح الأحداث اللي خلصت أو اترفضت بعد 30 يوم (FR-MB-02). شاشة P-56 هيبقى فيها فلتر بالشهر، والشهور القديمة لازم تيجي من السيرفر. بس السيرفر بيحفظ الـ status update اللي اتطبق بس في `actual_status_updates`. الـ acknowledgement والحدث المرفوض مالهمش أي صف، مع إن FR-EX-06 بيقول إن الرفض "is logged". ومفيش endpoint بيقرا أحداث قديمة.
+
+</div>
+
+**Topic.** The tablet purges `DONE` and `REJECTED` events after 30 days, and the Mobile Team wants older months from the server. Today the server keeps only applied status updates (`actual_status_updates`); acknowledgements and rejected events leave no row, although FR-EX-06 says a rejection is logged. CT-07 v1.1 has no read endpoint for past events.
+
+**Options:**
+
+1. A Backend-only table `sync_event_logs`: one row per `client_event_id`, written by `POST /api/v1/sync/events` (P5-O2) in the same transaction as the event's effect, holding the first result (`APPLIED`, `DUPLICATE` or `REJECTED`) and `reason_code`. A read endpoint `GET /api/v1/sync/events?from=&to=` returns the caller's own rows. Range at most 31 days, rows kept 12 months, then purged by a scheduled command.
+2. Read history from the existing tables only (`actual_status_updates` and the notification's `acknowledged_at`). No new table, but no rejected events and no `DUPLICATE` rows, so FR-EX-06 is still not met.
+3. No server history: the tablet keeps the 30-day window only.
+
+**Recommendation.** Option 1, with `from` and `to` (the device works out its own month in UTC, so month boundaries follow the device's time zone), CT-01 page pagination, newest first, and a `task` display copy taken from the plan component when the server still has it. CT-07 v1.2 is minor (additive). P5-O2 builds the table, the log write and the read endpoint, and adds the table to CT-17 with its migration. The 12-month retention is the Backend lead's call.
+
+### DEC-64 · BAPLIE auto-match by vessel and carrier voyage
+
+| | |
+| --- | --- |
+| Source | P3-H2 (FR-BQ-02) · Leads Council research, 2026-12-05: SMDG BAPLIE 2.2.1 and 3.1.1 user guides, 14 public BAPLIE samples · DEC-29 open item G-01 |
+| Owner | Leads Council |
+| Status | Closed |
+| Closing task | P3-H2 |
+| Affects | FR-BQ-02 · FR-BQ-05 · P3-H1 · P3-H2 · P3-G1 · P3-H7 · CT-11 · CT-12 · CT-15 · DEC-29 (G-01) · AI-030 · Frontend vessel and berthing request forms |
+| Decision | Closed (2026-12-05): (1) When staff upload a BAPLIE without selecting a request, the file is matched to an open berthing request by the vessel and the carrier voyage number. The vessel is found by the IMO number in the header `TDT+20` or, when the file has none, by its call sign. The voyage must equal the discharge voyage in `TDT` (8028) or one of the `RFF+VON` values; a placeholder such as `UNKNOWN` is ignored. Exactly one match links the file; zero or several answer 422 and staff select the request. The ETA is not used. (2) `berthing_requests.carrier_voyage_number` is new: required when a request is created, nullable for rows created before it; two open requests of the same vessel cannot share it. (3) `vessels.call_sign` becomes required (NOT NULL) and is entered when the vessel is registered. The BAPLIE worker no longer fills it; a different call sign in the file is a WARNING. (4) DEC-29 G-01 is narrowed (see that item); CT-11 v1.3 drops `ONWARD_BAPLIE_ETA`, which can no longer occur. (5) BAPLIE versions (added 2026-12-06 on the AI Team's review): the EDI parser supports SMDG BAPLIE 2.2.1 (UN/EDIFACT D.95B) and 3.1.1 (D.13B) only, as CT-12 says; D.17A is not supported, and FR-BQ-05 is corrected to match. Approved by the Backend lead for the Leads Council; approved by the AI Team on 2026-12-06 (Rashwan, PortHub #89: CT-11 v1.3, CT-12 v1.2, CT-15 v1.2). |
+
+<div dir="rtl">
+
+**القصة.** FR-BQ-02 كان بيطابق ملف الـ BAPLIE بالطلب بالـ IMO والـ ETA في حدود 24 ساعة. البحث وضّح إن الـ ETA اختياري في الـ BAPLIE (من 13 رسالة: 3 بس فيها ETA صالح)، وإن الصناعة بتعرّف زيارة المركب بالمركب + رقم الرحلة بتاع الخط الملاحي. والـ IMO نفسه نادر في الملفات اللي شكلها حقيقي (واحدة من 13) والـ call sign هو الشائع (7 من 13)، أما رقم الرحلة فموجود في الـ 13 كلهم. الـ 24 ساعة كانت متنقولة من مطابقة إقرار EGMSW (Module 9 D-13)، اللي كان ليها مفتاح أساسي، واتنقل الـ fallback بس.
+
+</div>
+
+**Topic.** How an uploaded BAPLIE finds its berthing request when staff don't select one, given that the ETA is optional in BAPLIE and the IMO number is often absent.
+
+**Options:**
+
+1. Vessel (IMO, else call sign) + carrier voyage number; no ETA.
+2. Keep IMO + ETA within 24 h (FR-BQ-02 as written).
+3. Vessel + voyage, then ETA as a tie-breaker, then the vessel's only open request.
+
+**Recommendation.** Option 1: the voyage is required in `TDT` and present in every sample, the ETA is optional and often empty, and terminal systems key a vessel call on vessel + voyage. Option 3 adds steps that only help when a vessel has two open requests with one voyage, which (2) forbids.
+
 ## AI task decisions
 
 Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keyed by its task ID; no `DEC-` ID is assigned here. Their text was first drafted on 2026-10-27 as entries DL-001 and DL-002 of the retired decision log and moved here by SETUP-002 unchanged in substance. The one exception: DL-002's per-module queue assignments are left to the AI-010 follow-up on the worker-to-module mapping.
@@ -2313,13 +2423,14 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 | Status | Proposed (items 1–9) · item (10) Approved 2026-11-22 (user, for the AI Team) |
 | Affects | AI-032 (calls the rules, writes `staged_payload` and the issues) · AI-033 · CT-24 (QA Team: seven new codes incl. `MALFORMED_CALL_SIGN`, case 12 bounds; INT-Q1, INT-Q2) · Backend Team (quarantine screen shows the codes) |
 | Decision | **Item (10), R12 — Approved 2026-11-22 by the user, for the AI Team (decision owner), in the session of that date.** A corrected `call_sign` that `vessels.call_sign` (`varchar(10)`) cannot store is an ERROR with the new code `MALFORMED_CALL_SIGN`: longer than 10 characters (counted like utf8mb4, one per code point), or not text (a JSON number, boolean, list or object; reported with its raw text, never dropped). File-level finding; `segment_ref` is NULL on the correction path, the only path that can fire it (the parser reads the IMO and name from TDT only and never a call sign). It quarantines the file even when the vessel already has a call sign and no fill would happen: the value is invalid wherever it is used. No call-sign format is checked (no source gives one); surrounding spaces are not trimmed, by decision: the value is checked as typed, and this changes only with an approved requirement. No existing code fits (`IMO_MISMATCH` = identity, `VESSEL_NAME_MISMATCH` = name, each `MALFORMED_<FIELD>` names another field). Before this, the fill failed with MySQL error 1406 and the correction run failed. Evidence: `edi/rules/checks.py`, `edi/rules/staged.py`, `edi/records.py`; `test_call_sign_must_fit_its_column`, `test_file_path_never_carries_a_call_sign`, `test_corrected_call_sign_boundary`, `test_corrected_call_sign_that_is_not_text_is_malformed`, `test_oversized_call_sign_is_quarantined_not_filled`, `tests/integration/test_edi_call_sign.py`; branch `feature/AI-031-call-sign-length`, **implemented and merged: PR #61, merge `c116038`, 2026-11-22**. A lone UTF-16 surrogate (raised by the independent review) cannot reach the fill: reproduced against MySQL 8.4 on 2026-11-22, the JSON column rejects the escaped form (`\ud800`) with error 3140 "The surrogate pair in string is invalid", and a client cannot even encode the raw form (`surrogates not allowed`). The worker reads the corrected value only from that column, so no fix is needed. Valid text counts the same in Python `len` and MySQL `CHAR_LENGTH` (one emoji = 1; a letter plus a combining mark = 2). **Not yet done:** the QA Team's CT-24 listing of the code (INT-Q2). Items (1)–(9) remain Proposed (row below). |
-| Proposed change | 2026-11-21 · AI-031 · (1) **Package:** `edi.rules` (`validate`, `outcome`, `Reference`, `Finding`, `validate_staged_payload`, `read_staged_payload`), pure, with the reference data passed in by the caller. (2) **Codes with a corpus case** are used exactly as the oracles give them (code, severity, `segment_ref`, message): `IMO_MISMATCH`, `DUPLICATE_CONTAINER_NUMBER`, `UNKNOWN_SIZE_TYPE`, `UNKNOWN_IMDG_CLASS`, `MALFORMED_WEIGHT`, `MALFORMED_UNLOCODE`, `TEMPERATURE_OUT_OF_RANGE`, `REEFER_MISSING_TEMPERATURE`, `INVALID_STOWAGE_COORDINATE`, `MISSING_MANDATORY_SEGMENT`, `CHECK_DIGIT_MISMATCH`, `MISSING_FULL_EMPTY` (the last already Proposed for CT-24 by AI-023). (3) **New codes** for CT-12 rules no case covers: ERROR `MALFORMED_CONTAINER_NUMBER` (missing, or not four letters and seven digits after uppercasing and removing spaces; `containers.container_number` is `char(11)`), ERROR `MALFORMED_TEMPERATURE` (not a number), ERROR `MALFORMED_OOG` (overhang not a positive number, `chk_cme_oog`), WARNING `MISSING_PORT_OF_DISCHARGE`, WARNING `VESSEL_NAME_MISMATCH` (compared after collapsing spaces and case-folding), WARNING `SIZE_TYPE_CHANGED`. (4) **Missing IMO** in the file counts as `IMO_MISMATCH` (blocking); a request vessel with no IMO is a caller error, not an issue. (5) **Duplicates:** one ERROR per repeated number, at its second line. (6) **An unrecognised full/empty code** is `MISSING_FULL_EMPTY` (written NULL), with the code in the message. (7) **Stowage:** only the schema bounds are enforced (`chk_cme_stowage`: bay > 0, row ≥ 0, tier > 0) plus a position that is not seven digits; upper bounds are not defined anywhere, so corpus case 12 (bay 999, row 99, tier 99) is skipped, not guessed. (8) **Correction path:** a corrected payload is read into the parser's records and checked by the same `validate`; a value of the wrong JSON type is kept as unconverted text so the same malformed-value rules apply; with no segment texts in the payload, issues point at the line's `segment_ref`. (9) **Storable range** (added 2026-11-22, branch `feature/AI-031-storable-range-checks`): a weight, overhang or stowage value above 2,147,483,647, the maximum of the signed `int` columns of `container_manifest_entries`, is an ERROR under the rule's existing code (`MALFORMED_WEIGHT`, `MALFORMED_OOG`, `INVALID_STOWAGE_COORDINATE`). Before this, such a value passed the rules and the AI-032 write failed with MySQL error 1264, so the file was retried and failed instead of reaching staff correction. This is the column's storage limit, not an operational bound; case 12 stays skipped. · Reason: CT-12 names the rules but not their codes, references or the correction mechanics, and the corpus covers only twelve of them · Evidence: `edi/rules/checks.py`, `edi/rules/staged.py`; `tests/unit/edi/test_rules.py` (70 tests, 1 skipped) on branch `feature/AI-031-baplie-validation-rules`; item (9): `test_every_int_field_boundary`, `test_oversized_weight_from_a_file_is_quarantined`, `test_oversized_corrected_values_are_quarantined` and `tests/integration/test_edi_storable_values.py` on branch `feature/AI-031-storable-range-checks` · Impact: AI-032, CT-24 (QA Team), Backend quarantine screen · Awaiting: AI Team (owner); the new codes also need the QA Team (CT-24 owner) |
+| Proposed change | 2026-11-21 · AI-031 · (1) **Package:** `edi.rules` (`validate`, `outcome`, `Reference`, `Finding`, `validate_staged_payload`, `read_staged_payload`), pure, with the reference data passed in by the caller. (2) **Codes with a corpus case** are used exactly as the oracles give them (code, severity, `segment_ref`, message): `IMO_MISMATCH`, `DUPLICATE_CONTAINER_NUMBER`, `UNKNOWN_SIZE_TYPE`, `UNKNOWN_IMDG_CLASS`, `MALFORMED_WEIGHT`, `MALFORMED_UNLOCODE`, `TEMPERATURE_OUT_OF_RANGE`, `REEFER_MISSING_TEMPERATURE`, `INVALID_STOWAGE_COORDINATE`, `MISSING_MANDATORY_SEGMENT`, `CHECK_DIGIT_MISMATCH`, `MISSING_FULL_EMPTY` (the last already Proposed for CT-24 by AI-023). (3) **New codes** for CT-12 rules no case covers: ERROR `MALFORMED_CONTAINER_NUMBER` (missing, or not four letters and seven digits after uppercasing and removing spaces; `containers.container_number` is `char(11)`), ERROR `MALFORMED_TEMPERATURE` (not a number), ERROR `MALFORMED_OOG` (overhang not a positive number, `chk_cme_oog`), WARNING `MISSING_PORT_OF_DISCHARGE`, WARNING `VESSEL_NAME_MISMATCH` (compared after collapsing spaces and case-folding), WARNING `SIZE_TYPE_CHANGED`. (4) **No IMO read from the file** (no `TDT+20`, an invalid check digit, or a call sign in C222) is no `IMO_MISMATCH`: the IMO is compared only when one is read (CT-12 v1.2, DEC-64; edited 2026-12-06 by SETUP-dec64-c222-alignment, user's instruction); a request vessel with no IMO is a caller error, not an issue. (5) **Duplicates:** one ERROR per repeated number, at its second line. (6) **An unrecognised full/empty code** is `MISSING_FULL_EMPTY` (written NULL), with the code in the message. (7) **Stowage:** only the schema bounds are enforced (`chk_cme_stowage`: bay > 0, row ≥ 0, tier > 0) plus a position that is not seven digits; upper bounds are not defined anywhere, so corpus case 12 (bay 999, row 99, tier 99) is skipped, not guessed. (8) **Correction path:** a corrected payload is read into the parser's records and checked by the same `validate`; a value of the wrong JSON type is kept as unconverted text so the same malformed-value rules apply; with no segment texts in the payload, issues point at the line's `segment_ref`. (9) **Storable range** (added 2026-11-22, branch `feature/AI-031-storable-range-checks`): a weight, overhang or stowage value above 2,147,483,647, the maximum of the signed `int` columns of `container_manifest_entries`, is an ERROR under the rule's existing code (`MALFORMED_WEIGHT`, `MALFORMED_OOG`, `INVALID_STOWAGE_COORDINATE`). Before this, such a value passed the rules and the AI-032 write failed with MySQL error 1264, so the file was retried and failed instead of reaching staff correction. This is the column's storage limit, not an operational bound; case 12 stays skipped. · Reason: CT-12 names the rules but not their codes, references or the correction mechanics, and the corpus covers only twelve of them · Evidence: `edi/rules/checks.py`, `edi/rules/staged.py`; `tests/unit/edi/test_rules.py` (70 tests, 1 skipped) on branch `feature/AI-031-baplie-validation-rules`; item (9): `test_every_int_field_boundary`, `test_oversized_weight_from_a_file_is_quarantined`, `test_oversized_corrected_values_are_quarantined` and `tests/integration/test_edi_storable_values.py` on branch `feature/AI-031-storable-range-checks` · Impact: AI-032, CT-24 (QA Team), Backend quarantine screen · Awaiting: AI Team (owner); the new codes also need the QA Team (CT-24 owner) |
 
 **Follow-ups (they don't change the rules above):**
 
 - **Case 12 oracle:** its message says "99/99/99" while the position `9999999` reads as bay 999, row 99, tier 99. The QA Team (CT-24) or the Leads Council to give the upper bounds of bay, row and tier, or to drop the case.
 - **CT-24:** the six new codes of item (3) need a CT-24 Proposed change by the QA Team, like AI-023's three codes (`docs/followups/contracts-followup.md` item 3).
 - `baplie_parse_issues` has no `code` column: codes reach staff only through `staged_payload`. Whether the table gets one is the Backend Team's call (CT-17).
+- **Call sign from the file (2026-12-06, SETUP-dec64-c222-alignment):** since CT-12 v1.2 the parser reads a call sign from `TDT+20` C222 when it holds no IMO number, so item (10)'s "the parser … never a call sign" no longer holds. R12 still fires on staff corrections only: a call sign read from the file is always 2 to 10 letters or digits and never `MALFORMED_CALL_SIGN`. Item (10) is not reopened.
 
 ### AI-032 · BAPLIE commit: what the worker writes, and what stays with the Backend
 
@@ -2408,8 +2519,7 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 | Owner | AI Team |
 | Status | Approved 2026-11-22 (the user, for the AI Team, decision owner) |
 | Affects | AI-066 · AI-067 · AI-068 · AI-009 · CT-11 (names marked "to confirm with the AI Team") · CT-18 (two yard keys) · Backend Team (G-01, G-02, G-04, G-05 data gaps, for information) |
-| Decision | **Approved 2026-11-22 by the user, for the AI Team (decision owner), in the session of that date** ("I officially approve the Yard Placement Mapping you recommended for AI-065"). As recommended (R7): (1) criterion 1 is met by DEC-29 (source OD-15, Closed 2026-11-07); nothing in DEC-29 is reopened or reworded. (2) The constraint-to-table mapping below (inputs I1–I13, hard constraints H1–H11, objective, confidence, writes) is the B8 specification AI-066 implements. (3) The AI Team confirms the CT-11 v1.2 names marked "to confirm with the AI Team": `no_rehandle_count`; reason codes `NO_SLOT_OF_LENGTH`, `STACK_HEIGHT_REACHED`; `departure_source` values `ONWARD_PLAN` · `ONWARD_REQUEST_ETA` · `ONWARD_BAPLIE_ETA` · `IMPORT_DWELL` · `UNKNOWN`. This is the AI Team's side only: CT-11 stays Proposed v1.2 until its owner, the Backend Team, approves it (INT-B2). (4) Engineering rulings P1–P8 below, each reversible. **Not approved by this decision:** any Backend-owned field, table or contract (CT-11, CT-12, CT-17, the DEC-29 data gaps G-01, G-02, G-04, G-06) and any value of the two P7 keys (from Terminal operations and DEC-30). Evidence: DEC-29 entry; CT-11 v1.2 text in PortHub; PortHub `schema.sql` DDL of the tables listed in Source; merged as PR #48 (merge `7fc6954`, 2026-11-22) |
-| Proposed change | 2026-12-06 · SETUP-dec64-baplie-call-sign-voyage · **PROPOSED – needs AI Team approval.** Input I6 (rule 2 (a), onward vessel) loses its last fallback: the onward vessel's departure comes from its CONFIRMED plan (`ONWARD_PLAN`), else from its own berthing request found by vessel + carrier voyage (`ONWARD_REQUEST_ETA`); the BAPLIE onward ETA (`ONWARD_BAPLIE_ETA`) is dropped, and the AI Team proposes removing that value from the CT-11 v1.2 `departure_source` names it confirmed under (3) · Reason: DEC-64 narrows DEC-29 G-01: no BAPLIE version (SMDG 2.2.1, 3.1.1) carries an onward ETA, so there will be no onward-ETA column; the onward vessel itself comes only from the optional 3.1.1 container `TDT+30` · Evidence: PortHub PR #85 (`docs/DEC-64-baplie-voyage-match`, not merged into PortHub `main` on 2026-12-06), DEC-29 open item 1 text there; no code uses `ONWARD_BAPLIE_ETA` (grep, 2026-12-06) · Impact: AI-066 (I6 still waits for G-01: a real BAPLIE with container `TDT+30`); CT-11 (Backend Team) · Awaiting: AI Team (owner); Backend Team for the CT-11 name |
+| Decision | **Approved 2026-11-22 by the user, for the AI Team (decision owner), in the session of that date** ("I officially approve the Yard Placement Mapping you recommended for AI-065"). As recommended (R7): (1) criterion 1 is met by DEC-29 (source OD-15, Closed 2026-11-07); nothing in DEC-29 is reopened or reworded. (2) The constraint-to-table mapping below (inputs I1–I13, hard constraints H1–H11, objective, confidence, writes) is the B8 specification AI-066 implements. (3) The AI Team confirms the CT-11 v1.2 names marked "to confirm with the AI Team": `no_rehandle_count`; reason codes `NO_SLOT_OF_LENGTH`, `STACK_HEIGHT_REACHED`; `departure_source` values `ONWARD_PLAN` · `ONWARD_REQUEST_ETA` · `IMPORT_DWELL` · `UNKNOWN` (`ONWARD_BAPLIE_ETA` dropped: change approved 2026-12-06 by the user, for the AI Team, in the SETUP-dec64-c222-alignment session; DEC-64 narrows DEC-29 G-01 since no BAPLIE version carries an onward ETA; CT-11 v1.3 removes the value, Approved in PortHub #89/#90). This is the AI Team's side only: CT-11 stays Proposed v1.2 until its owner, the Backend Team, approves it (INT-B2) (since then CT-11 v1.2 and v1.3 are Approved in PortHub; v1.3 on PortHub #89/#90, 2026-12-06). (4) Engineering rulings P1–P8 below, each reversible. **Not approved by this decision:** any Backend-owned field, table or contract (CT-11, CT-12, CT-17, the DEC-29 data gaps G-01, G-02, G-04, G-06) and any value of the two P7 keys (from Terminal operations and DEC-30). Evidence: DEC-29 entry; CT-11 v1.2 text in PortHub; PortHub `schema.sql` DDL of the tables listed in Source; merged as PR #48 (merge `7fc6954`, 2026-11-22) |
 
 **Inputs (what the solver reads, per yard run):**
 
@@ -2420,7 +2530,7 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 | I3 | Reefer | rule 4 | `container_size_types.is_reefer` (generated from `type_group = 'REEFER'`) | Available |
 | I4 | DG class | rule 4 | `container_manifest_entries.imdg_class` (FK `imdg_classes.code`; NULL = not dangerous) | Available |
 | I5 | OOG size and weight | rule 4 | `container_manifest_entries.oog_over_front_cm`, `oog_over_back_cm`, `oog_over_right_cm`, `oog_over_left_cm`, `oog_over_height_cm`, `weight_kg`; standard size from `container_size_types` (`length_ft`, `is_high_cube`) | Overhangs and weight available; standard width and height are not columns (P6) |
-| I6 | Departure time, rule 2 (a) onward vessel | rule 2 (a), open item 1 | No onward-vessel column exists (G-01: nullable columns on `container_manifest_entries`, CT-12 optional fields). When it exists: onward request's CONFIRMED `operational_plans` → `recommendation_options.planned_start` of `recommendation_option_id` (`ONWARD_PLAN`), else `berthing_requests.requested_eta` (`ONWARD_REQUEST_ETA`), else the BAPLIE onward ETA (`ONWARD_BAPLIE_ETA`) | **Gap G-01 (Backend).** Rule 2 (a) never applies until then |
+| I6 | Departure time, rule 2 (a) onward vessel | rule 2 (a), open item 1 | No onward-vessel column exists (G-01: nullable columns on `container_manifest_entries`, CT-12 optional fields). When it exists: onward request's CONFIRMED `operational_plans` → `recommendation_options.planned_start` of `recommendation_option_id` (`ONWARD_PLAN`), else the onward vessel's own berthing request, found by vessel + carrier voyage, `berthing_requests.requested_eta` (`ONWARD_REQUEST_ETA`). No BAPLIE onward ETA (DEC-64; approved 2026-12-06) | **Gap G-01 (Backend).** Rule 2 (a) never applies until then |
 | I7 | Departure time, rule 2 (b) import | rule 2 (b), open item 5 | Discharging request's CONFIRMED `operational_plans` → `recommendation_options.planned_start` + `port_settings` import dwell key (P7) | **Gap G-05 (AI Team key, value from Terminal operations).** Until seeded, every container falls to rule 2 (c) |
 | I8 | Departure time, rule 2 (c) | rule 2 (c) | — (`UNKNOWN`, `departure_at` null) | — |
 | I9 | Yard structure of the terminal | rule 4, CT-11 precondition 8 | `storage_facilities` (`terminal_id` = `terminal_recommendations.terminal_id`, `detail_kind = 'CONTAINER_YARD'`) → `yard_zones` (`container_yard_id`, `zone_detail`) → `yard_blocks` (`yard_zone_id`) → `yard_slots` (`yard_block_id`, `bay`, `row_no`, `tier`, `status`, `container_id`) | Available; demo yard from G-03 (Backend) |
