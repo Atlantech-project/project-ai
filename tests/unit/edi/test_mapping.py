@@ -7,6 +7,7 @@ from decimal import Decimal
 
 import pytest
 
+from edi import mapping as m
 from edi.parser import parse_baplie
 from edi.records import Oog, ParsedLine, ParsedVessel, ParseIssue, Stowage
 from tests.unit.edi.builders import CONTAINER_A, TDT, message, message_text
@@ -25,6 +26,179 @@ def _line(*segments: str) -> ParsedLine:
     assert result.outcome == "READ"
     assert len(result.lines) == 1
     return result.lines[0]
+
+
+# --- CT-12 v1.2 (DEC-64): reading the vessel in TDT+20 C222, as the Backend matcher does --------
+
+
+def test_placeholder_list_is_the_ct12_list() -> None:
+    assert m.PLACEHOLDERS == frozenset(
+        {"UNKNOWN", "UNK", "N/A", "NA", "NIL", "NONE", "TBA", "TBN", "TBD"}
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("3fab7", "3FAB7"),
+        (" 3FAB7 ", "3FAB7"),
+        ("", None),
+        ("   ", None),
+        (None, None),
+        (" tbd ", None),
+        ("n/a", None),
+    ],
+)
+def test_clean(text: str | None, expected: str | None) -> None:
+    assert m.clean(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "valid"),
+    [
+        ("9811000", True),
+        ("9123453", True),
+        ("9074729", True),
+        ("9123456", False),  # wrong check digit
+        ("9811001", False),
+        ("981100", False),
+        ("98110000", False),
+        ("981100A", False),
+        ("", False),
+    ],
+)
+def test_is_valid_imo(text: str, valid: bool) -> None:
+    assert m.is_valid_imo(text) is valid
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        ["9811000", "", "11", "MSC ALEXANDRIA"],  # no qualifier
+        ["9811000", "146", "11", "MSC ALEXANDRIA"],  # 2.x
+        ["9811000", "IMO", "11", "MSC ALEXANDRIA"],  # 3.x
+        ["9811000", "ZZZ", "11", "MSC ALEXANDRIA"],  # unexpected qualifier
+        ["9811000", "103", "11", "MSC ALEXANDRIA"],  # a valid IMO wins over the qualifier
+        [" 9811000 ", "146"],
+        ["9811000"],
+    ],
+)
+def test_imo_from_c222_whatever_the_qualifier(parts: list[str]) -> None:
+    assert m.imo_from_c222(parts) == "9811000"
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [["9811001", "146", "11", "NAME"], ["9123456", "", "11"], [], [""], ["3FAB7", "103"]],
+)
+def test_no_imo_from_c222(parts: list[str]) -> None:
+    assert m.imo_from_c222(parts) is None
+
+
+@pytest.mark.parametrize(
+    ("parts", "expected"),
+    [
+        (["DAAA", "103", "11", "MSC ALEXANDRIA"], "DAAA"),  # 2.x
+        (["daaa", "callsign", "11", "MSC ALEXANDRIA"], "DAAA"),  # 3.x, lower case
+        ([" 3fab7 ", " CALLSIGN ", "ZZZ"], "3FAB7"),
+        (["AB", "103"], "AB"),
+        (["A" * 10, "103"], "A" * 10),
+        (["9811001", "146", "11", "NAME"], None),  # wrong IMO check digit, IMO qualifier
+        (["9811001", "103", "11", "NAME"], "9811001"),  # not an IMO, a call sign by 1131
+        (["TOOLONGSIGNAL", "103", "11", "NAME"], None),  # does not fit vessels.call_sign
+        (["A", "103"], None),
+        (["3F-AB7", "103"], None),
+        (["3F AB7", "103"], None),
+        (["UNKNOWN", "103", "11", "NAME"], None),
+        (["n/a", "CALLSIGN"], None),
+        (["", "103", "11", "NAME"], None),
+        (["3FAB7", "", "11", "NAME"], None),  # no 1131: not a call sign
+        (["3FAB7", "146"], None),
+        (["3FAB7"], None),
+        ([], None),
+    ],
+)
+def test_call_sign_from_c222(parts: list[str], expected: str | None) -> None:
+    assert m.call_sign_from_c222(parts) == expected
+
+
+# Parity with the Backend matcher (PHP `trim` and `strtoupper`): only ASCII whitespace is trimmed
+# and only ASCII letters are upper-cased, so these read as no call sign and no IMO there too.
+@pytest.mark.parametrize(
+    "parts",
+    [
+        ["ßAB", "103"],  # sharp s: Python upper() gives "SSAB"
+        ["ıab", "103"],  # dotless i: upper() gives "IAB"
+        ["ſAB", "103"],  # long s: upper() gives "SAB"
+        ["\xa03FAB7\xa0", "103"],  # no-break spaces are not trimmed
+        ["\x0c3FAB7", "103"],  # form feed is not in PHP's trim set
+        ["3FAB7", "\xa0103"],
+        ["3FAB7", "callsignı"],
+    ],
+)
+def test_call_sign_reading_is_ascii_only(parts: list[str]) -> None:
+    assert m.call_sign_from_c222(parts) is None
+
+
+@pytest.mark.parametrize(
+    ("parts", "expected"),
+    [([" \t3fab7\r\n", "103"], "3FAB7"), (["\x0b3FAB7\x00", " callsign "], "3FAB7")],
+)
+def test_call_sign_trims_php_whitespace(parts: list[str], expected: str) -> None:
+    assert m.call_sign_from_c222(parts) == expected
+
+
+@pytest.mark.parametrize("number", ["\xa09811000", "9811000 ", "\x0c9811000"])
+def test_imo_reading_trims_ascii_whitespace_only(number: str) -> None:
+    assert m.imo_from_c222([number, "146"]) is None
+    assert m.imo_from_c222([f" \t{number.strip()}\x0b", "146"]) == "9811000"
+
+
+@pytest.mark.parametrize("text", ["\xa0unknown", "nıl"])
+def test_unicode_lookalike_is_not_a_placeholder(text: str) -> None:
+    assert m.voyage(text) == text
+
+
+def _tdt(c222: str) -> str:
+    return f"TDT+20+012E+1++MSC:172:20+++{c222}"
+
+
+@pytest.mark.parametrize(
+    ("c222", "call_sign"),
+    [("3FAB7:103::MSC EXAMPLE", "3FAB7"), ("3fab7:CALLSIGN:ZZZ:MSC EXAMPLE", "3FAB7")],
+)
+def test_vessel_reads_call_sign_when_no_imo(c222: str, call_sign: str) -> None:
+    tdt = _tdt(c222)
+    vessel = _vessel(tdt, *CONTAINER_A)
+    assert vessel == ParsedVessel(None, "MSC EXAMPLE", call_sign, tdt, voyage_number="012E")
+
+
+@pytest.mark.parametrize(
+    "c222", ["9811000:146:11:MSC EXAMPLE", "9811000:IMO::MSC EXAMPLE", "9811000:103::MSC EXAMPLE"]
+)
+def test_vessel_reads_imo_and_no_call_sign(c222: str) -> None:
+    vessel = _vessel(_tdt(c222), *CONTAINER_A)
+    assert (vessel.imo_number, vessel.call_sign, vessel.name) == ("9811000", None, "MSC EXAMPLE")
+
+
+@pytest.mark.parametrize(
+    "c222",
+    [
+        "9811001:146:11:MSC EXAMPLE",
+        "UNKNOWN:103::MSC EXAMPLE",
+        "3FAB7:::MSC EXAMPLE",
+        ":::MSC EXAMPLE",
+    ],
+)
+def test_vessel_reads_no_identity_but_keeps_the_name(c222: str) -> None:
+    vessel = _vessel(_tdt(c222), *CONTAINER_A)
+    assert (vessel.imo_number, vessel.call_sign, vessel.name) == (None, None, "MSC EXAMPLE")
+
+
+def test_tdt_without_c222_reads_no_identity() -> None:
+    vessel = _vessel("TDT+20+012E+1", *CONTAINER_A)
+    assert (vessel.imo_number, vessel.call_sign, vessel.name) == (None, None, None)
+    assert vessel.voyage_number == "012E"
 
 
 def test_vessel_from_tdt() -> None:
@@ -67,7 +241,13 @@ def test_voyage_numbers_are_kept_as_written() -> None:
     assert vessel.loading_voyage_numbers == ("012w",)
 
 
-@pytest.mark.parametrize("placeholder", ["UNKNOWN", "unknown", " Unknown "])
+PLACEHOLDER_VALUES = ["UNKNOWN", "UNK", "N/A", "NA", "NIL", "NONE", "TBA", "TBN", "TBD"]
+
+
+@pytest.mark.parametrize(
+    "placeholder",
+    ["unknown", " Unknown ", *PLACEHOLDER_VALUES, *(f" {p.lower()} " for p in PLACEHOLDER_VALUES)],
+)
 def test_voyage_placeholder_is_dropped(placeholder: str) -> None:
     tdt = TDT.replace("+001A+", f"+{placeholder}+")
     vessel = _vessel(tdt, f"RFF+VON:{placeholder}", "RFF+VON:012W", *CONTAINER_A)

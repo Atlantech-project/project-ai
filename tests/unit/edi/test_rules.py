@@ -212,13 +212,64 @@ def test_clean_line_has_no_issue() -> None:
     assert codes(line()) == []
 
 
-def test_imo_mismatch_and_missing_imo_are_errors() -> None:
-    assert codes(line(), vessel=replace(VESSEL, imo_number="9123456")) == ["IMO_MISMATCH"]
-    findings = validate(replace(VESSEL, imo_number=None), [line()], REFERENCE)
-    assert findings[0].issue.code == "IMO_MISMATCH"
-    assert "(missing)" in findings[0].issue.message
+def test_imo_mismatch_is_an_error() -> None:
+    findings = validate(replace(VESSEL, imo_number="9123453"), [line()], REFERENCE)
+    assert [f.issue.code for f in findings] == ["IMO_MISMATCH"]
     assert outcome(findings) == "QUARANTINED"
-    assert codes(line(), vessel=None) == ["IMO_MISMATCH"]  # type: ignore[arg-type]
+
+
+def test_no_imo_read_is_no_mismatch() -> None:
+    """CT-12 v1.2: the IMO is compared only when one is read from the file."""
+    assert codes(line(), vessel=replace(VESSEL, imo_number=None)) == []
+    assert codes(line(), vessel=None) == []  # type: ignore[arg-type]
+
+
+def _call_sign_file(c222: str) -> bytes:
+    raw = READ_CASES[0].edi_path.read_bytes()
+    edited = raw.replace(b"9811000::11:MSC ALEXANDRIA'", c222.encode() + b"'", 1)
+    assert edited != raw
+    return edited
+
+
+@pytest.mark.parametrize("c222", ["3FAB7:103::MSC ALEXANDRIA", "3fab7:CALLSIGN:ZZZ:MSC ALEXANDRIA"])
+def test_call_sign_in_the_imo_slot_is_not_quarantined(c222: str) -> None:
+    """Real files carry the call sign in C222 (2.x `103`, 3.x `CALLSIGN`) and often no IMO."""
+    parsed = parse_baplie(_call_sign_file(c222))
+    assert parsed.vessel is not None
+    assert (parsed.vessel.imo_number, parsed.vessel.call_sign) == (None, "3FAB7")
+    findings = validate(parsed.vessel, parsed.lines, replace(REFERENCE, vessel_call_sign="3FAB7"))
+    assert findings == ()
+    assert outcome(findings) == "PARSED"
+
+
+def test_call_sign_in_the_file_that_differs_is_a_warning() -> None:
+    parsed = parse_baplie(_call_sign_file("3FAB7:103::MSC ALEXANDRIA"))
+    assert parsed.vessel is not None
+    findings = validate(parsed.vessel, parsed.lines, replace(REFERENCE, vessel_call_sign="9HXY2"))
+    assert [(f.issue.severity, f.issue.code) for f in findings] == [
+        ("WARNING", "CALL_SIGN_MISMATCH")
+    ]
+    assert findings[0].issue.message == (
+        "Call sign in BAPLIE file (3FAB7) differs from the registered call sign (9HXY2)"
+    )
+    assert outcome(findings) == "PARSED"
+
+
+@pytest.mark.parametrize(
+    "c222",
+    [
+        "TOOLONGSIGNAL:103::MSC ALEXANDRIA",
+        "UNKNOWN:103::MSC ALEXANDRIA",
+        "9811001:146::MSC ALEXANDRIA",
+        "3FAB7:::MSC ALEXANDRIA",
+    ],
+)
+def test_unreadable_vessel_id_in_the_file_gives_no_issue(c222: str) -> None:
+    """Neither an IMO nor a call sign: nothing to compare, and never `MALFORMED_CALL_SIGN`."""
+    parsed = parse_baplie(_call_sign_file(c222))
+    assert parsed.vessel is not None
+    assert (parsed.vessel.imo_number, parsed.vessel.call_sign) == (None, None)
+    assert validate(parsed.vessel, parsed.lines, replace(REFERENCE, vessel_call_sign="9HXY2")) == ()
 
 
 def test_request_vessel_without_imo_is_a_caller_error() -> None:
@@ -407,9 +458,10 @@ def test_call_sign_must_fit_its_column(call_sign: str | None, expected: list[str
     assert all(f.issue.severity == "ERROR" and f.line_no is None for f in findings)
 
 
-def test_file_path_never_carries_a_call_sign() -> None:
+def test_file_with_an_imo_carries_no_call_sign() -> None:
+    """A valid IMO in C222 means no call sign is read, even with text after the name."""
     raw = READ_CASES[0].edi_path.read_bytes()
-    edited = raw.replace(b"::11:MSC ALEXANDRIA'", b"::11:MSC ALEXANDRIA:" + b"X" * 40 + b"'", 1)
+    edited = raw.replace(b"::11:MSC ALEXANDRIA'", b":103:11:MSC ALEXANDRIA:" + b"X" * 40 + b"'", 1)
     assert edited != raw
     parsed = parse_baplie(edited)
 
@@ -430,6 +482,43 @@ def test_corrected_call_sign_boundary(call_sign: str, result: str) -> None:
     assert outcome(findings) == result
     expected = [] if result == "PARSED" else ["MALFORMED_CALL_SIGN"]
     assert [f.issue.code for f in findings] == expected
+
+
+def test_valid_imo_under_qualifier_103_is_still_compared() -> None:
+    """A valid IMO wins over 1131 `103` (CT-12 v1.2), so a different one quarantines the file."""
+    parsed = parse_baplie(_call_sign_file("9123453:103::MSC ALEXANDRIA"))
+    assert parsed.vessel is not None
+    assert (parsed.vessel.imo_number, parsed.vessel.call_sign) == ("9123453", None)
+    findings = validate(parsed.vessel, parsed.lines, REFERENCE)
+    assert [f.issue.code for f in findings] == ["IMO_MISMATCH"]
+    assert outcome(findings) == "QUARANTINED"
+
+
+@pytest.mark.parametrize("corrected", [None, ""])
+def test_corrected_payload_without_imo_is_not_compared(corrected: str | None) -> None:
+    """CT-12 v1.2 on the correction path too: a payload with no IMO gives no `IMO_MISMATCH`
+    (before DEC-64 it was an ERROR "missing"). Staff could already type the registered IMO."""
+    parsed = parse_baplie(_call_sign_file("9123453:146::MSC ALEXANDRIA"))
+    payload = _payload(parsed.vessel, parsed.lines)
+    assert [f.issue.code for f in validate_staged_payload(payload, REFERENCE)] == ["IMO_MISMATCH"]
+    payload["vessel"]["imo_number"] = corrected
+
+    findings = validate_staged_payload(payload, REFERENCE)
+    assert findings == ()
+    assert outcome(findings) == "PARSED"
+
+
+def test_corrected_call_sign_is_checked_as_typed() -> None:
+    """R12 (AI-031 item 10): a corrected call sign is not filtered for placeholders, unlike a
+    corrected voyage, so `N/A` is compared with the registered one."""
+    parsed = parse_baplie(READ_CASES[0].edi_path.read_bytes())
+    payload = _payload(parsed.vessel, parsed.lines)
+    payload["vessel"]["call_sign"] = "N/A"
+
+    findings = validate_staged_payload(payload, replace(REFERENCE, vessel_call_sign="3FAB7"))
+    assert [(f.issue.severity, f.issue.code) for f in findings] == [
+        ("WARNING", "CALL_SIGN_MISMATCH")
+    ]
 
 
 # DEC-64: the registered `vessels.call_sign` is the Backend's; a different one is a WARNING.
@@ -466,8 +555,8 @@ def test_no_registered_call_sign_means_no_comparison() -> None:
     assert validate(vessel, [line()], REFERENCE) == ()
 
 
-def test_file_path_gives_no_call_sign_mismatch_yet() -> None:
-    """Until the Backend's C222 rule is known the parser reads no call sign (user, 2026-12-06)."""
+def test_file_with_an_imo_gives_no_call_sign_mismatch() -> None:
+    """The corpus files carry an IMO, so no call sign is read and none is compared."""
     parsed = parse_baplie(READ_CASES[0].edi_path.read_bytes())
     assert parsed.vessel is not None and parsed.vessel.call_sign is None
     assert validate(parsed.vessel, parsed.lines, REGISTERED) == ()

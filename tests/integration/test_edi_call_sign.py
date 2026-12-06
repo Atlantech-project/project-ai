@@ -1,10 +1,10 @@
-"""A corrected `call_sign` against MySQL: R12 and DEC-64.
+"""The `call_sign` against MySQL: R12 and DEC-64 (CT-12 v1.2).
 
 DEC-64 makes `vessels.call_sign` the Backend's: the worker never writes it, and a call sign that
-differs from the registered one is a WARNING (`CALL_SIGN_MISMATCH`). R12 still quarantines a
-call sign longer than `varchar(10)`. Until the Backend gives its C222 rule the file parser reads
-no call sign, so the value can only come from staff on the quarantine screen, through a
-`STAGED_PAYLOAD` run (user, 2026-12-06). SYNTHETIC data.
+differs from the registered one is a WARNING (`CALL_SIGN_MISMATCH`). The call sign comes from the
+file's `TDT+20` C222 when it holds no IMO number (CT-12 v1.2), or from staff on the quarantine
+screen through a `STAGED_PAYLOAD` run. R12 quarantines a corrected call sign longer than
+`varchar(10)`; a call sign read from the file always fits. SYNTHETIC data.
 """
 
 import json
@@ -20,6 +20,7 @@ from common.runtime.worker import JobContext
 from edi import parse_baplie
 from edi.job import make_handler
 from tests.integration.test_edi_job import (  # noqa: F401 (fixtures)
+    _context,
     _count,
     _seed,
     fresh_sessions,
@@ -61,6 +62,33 @@ def _staged_context(connection: WorkerConnection, file_id: int) -> JobContext:
         {"baplie_file_id": file_id, "source": "STAGED_PAYLOAD"},
     )
     return JobContext(envelope, PortSettings([]), connection, 0)
+
+
+def test_call_sign_in_the_file_is_compared_and_never_written(
+    root: Any,  # noqa: F811
+    worker: WorkerConnection,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    """A file with a call sign and no IMO in C222 (as real files have) is PARSED with a WARNING."""
+    file_id = _seed(root, tmp_path, "01-valid-221")
+    path = tmp_path / "01-valid-221.edi"
+    raw = path.read_bytes()
+    edited = raw.replace(b"9811000::11:MSC ALEXANDRIA'", b"3FAB7:103::MSC ALEXANDRIA'", 1)
+    assert edited != raw
+    path.write_bytes(edited)
+
+    result = make_handler(tmp_path)(_context(worker, file_id))
+    worker.commit()
+
+    assert result.outcome == "PARSED"
+    assert _count(root, "SELECT call_sign FROM vessels") == REGISTERED
+    assert result.run_columns["result_detail"]["vessel_fields_filled"] == []
+    assert _count(root, "SELECT COUNT(*) FROM baplie_parse_issues WHERE severity = 'ERROR'") == 0
+    warning = _count(root, "SELECT message FROM baplie_parse_issues WHERE severity = 'WARNING'")
+    assert warning == (
+        "CALL_SIGN_MISMATCH: Call sign in BAPLIE file (3FAB7) differs from the registered "
+        f"call sign ({REGISTERED})"
+    )
 
 
 def test_a_different_call_sign_is_a_warning_and_never_written(

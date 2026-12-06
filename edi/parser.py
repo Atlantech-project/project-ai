@@ -183,12 +183,18 @@ def _component(segment: Segment, element: int, component: int) -> str:
 
 
 def _vessel(segment: Segment) -> ParsedVessel:
-    """IMO, name and discharge voyage of the header TDT+20. No call sign: the C222 rule that
-    tells a call sign from an IMO is still to come from the Backend (DEC-64)."""
-    imo = _component(segment, m.VESSEL_ID_ELEMENT, 0)
-    name = _component(segment, m.VESSEL_ID_ELEMENT, 3)
+    """IMO number or call sign, name and discharge voyage of the header TDT+20 (CT-12 v1.2).
+
+    C222 gives either a valid IMO number or a call sign, never both, or neither. The name is
+    read whatever C222 identifies (user, 2026-12-06): the name check is a WARNING of its own."""
+    parts = (
+        segment.elements[m.VESSEL_ID_ELEMENT] if m.VESSEL_ID_ELEMENT < len(segment.elements) else []
+    )
+    imo = m.imo_from_c222(parts)
+    call_sign = None if imo is not None else m.call_sign_from_c222(parts)
+    name = _component(segment, m.VESSEL_ID_ELEMENT, m.VESSEL_NAME_COMPONENT)
     voyage = m.voyage(_component(segment, m.VOYAGE_ELEMENT, 0))
-    return ParsedVessel(imo or None, name or None, None, segment.text, voyage_number=voyage)
+    return ParsedVessel(imo, name or None, call_sign, segment.text, voyage_number=voyage)
 
 
 def _map(line: _LineBuilder, segment: Segment, qualifier: str, chars: ServiceChars) -> None:

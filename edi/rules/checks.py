@@ -40,8 +40,8 @@ SIZE_TYPE_CHANGED: Final = "SIZE_TYPE_CHANGED"
 # Approved 2026-11-22 (AI-031 task decision item 10, R12): a call sign `vessels.call_sign` cannot
 # store, or one that is not text. Listing in CT-24 is pending with the QA Team (INT-Q2).
 MALFORMED_CALL_SIGN: Final = "MALFORMED_CALL_SIGN"
-# Proposed (DEC-64, CT-12 v1.2 proposed): a call sign that differs from the registered
-# `vessels.call_sign` is a WARNING. The code name is proposed for CT-24 (QA Team).
+# CT-12 v1.2 (DEC-64, Approved 2026-12-06): a call sign, read from the file or corrected by staff,
+# that differs from the registered `vessels.call_sign` is a WARNING. Listing in CT-24 is with QA.
 CALL_SIGN_MISMATCH: Final = "CALL_SIGN_MISMATCH"
 
 # `chk_cme_pol` / `chk_cme_pod` (schema): five characters, country then location.
@@ -56,9 +56,10 @@ _OOG_SIDES: Final = ("front", "back", "right", "left", "height")
 # `container_manifest_entries` stores weight, overhangs and stowage in signed `int` columns; a
 # larger value cannot be written, so it is an ERROR here rather than a database error in AI-032.
 INT_COLUMN_MAX: Final = 2_147_483_647
-# `vessels.call_sign` is `varchar(10)` (utf8mb4 counts characters, like `len`). Only a staff
-# correction can supply a call sign: the parser reads the IMO and name from TDT only. R12 is kept
-# as approved (user, 2026-12-06) although the worker no longer writes the column (DEC-64).
+# `vessels.call_sign` is `varchar(10)` (utf8mb4 counts characters, like `len`). R12 fires on staff
+# corrections only: a call sign read from the file is always 2 to 10 letters or digits (CT-12
+# v1.2, `edi.mapping.call_sign_from_c222`). Kept as approved (user, 2026-12-06) although the
+# worker no longer writes the column (DEC-64).
 CALL_SIGN_MAX_LENGTH: Final = 10
 
 Outcome = Literal["PARSED", "QUARANTINED"]
@@ -151,10 +152,11 @@ def _vessel_findings(vessel: ParsedVessel | None, reference: Reference) -> Itera
         raise ValueError("the berthing request's vessel has no IMO number")
     file_imo = vessel.imo_number if vessel is not None else None
     ref = vessel.segment_ref if vessel is not None else None
-    if file_imo != reference.vessel_imo:
-        shown = file_imo if file_imo is not None else "missing"
+    # CT-12 v1.2: compared only when the file gives an IMO number. A call sign in C222, an invalid
+    # check digit or no TDT+20 is no IMO, and never an `IMO_MISMATCH`.
+    if file_imo is not None and file_imo != reference.vessel_imo:
         message = (
-            f"Vessel IMO in BAPLIE file ({shown}) does not match berthing request vessel IMO "
+            f"Vessel IMO in BAPLIE file ({file_imo}) does not match berthing request vessel IMO "
             f"({reference.vessel_imo})"
         )
         yield Finding(None, ParseIssue("ERROR", IMO_MISMATCH, ref, message))

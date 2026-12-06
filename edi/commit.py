@@ -200,7 +200,7 @@ def _staged_payload(
             "imo_number": vessel.imo_number if vessel else None,
             "name": vessel.name if vessel else None,
             "call_sign": vessel.call_sign if vessel else None,
-            # CT-12 v1.2 (proposed, DEC-64): shown on the quarantine screen; same format_version.
+            # CT-12 v1.2 (DEC-64): shown on the quarantine screen; same format_version.
             "voyage_number": vessel.voyage_number if vessel else None,
             "loading_voyage_numbers": list(vessel.loading_voyage_numbers) if vessel else [],
         },

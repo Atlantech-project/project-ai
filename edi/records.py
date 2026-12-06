@@ -32,12 +32,12 @@ class ParsedVessel:
     ``unconverted`` keeps the raw text of a corrected value of the wrong JSON type (today only
     ``call_sign``), so the rules can report it instead of dropping it (R12).
 
-    ``call_sign`` comes only from a staff correction: the parser reads none from the file until
-    the Backend gives its C222 rule (DEC-64; user, 2026-12-06).
+    ``call_sign`` comes from the file's ``TDT+20`` C222 when it holds no IMO number (CT-12 v1.2),
+    or from a staff correction. ``imo_number`` is set only for a valid IMO number.
 
     ``voyage_number`` is the discharge voyage of the header ``TDT+20`` (8028) and
     ``loading_voyage_numbers`` the header ``RFF+VON`` values in file order, both as written,
-    without placeholders such as ``UNKNOWN`` (DEC-64, CT-12 v1.2 proposed). Display only: no rule
+    without placeholders such as ``UNKNOWN`` (DEC-64, CT-12 v1.2). Display only: no rule
     checks them.
     """
 
