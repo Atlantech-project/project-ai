@@ -9,8 +9,8 @@ ADMIRALTY predictions for Damietta (EasyTide or NP202) over at least 30 days.
 
 Statistics: height errors (reference minus prediction above LAT) at every reference time, and
 the time error of each reference high or low water against the nearest predicted extreme of the
-same kind within 3 h (predicted on a 1-minute grid). The tolerance is DEC-30 TR-07, still a
-**Proposed** change (RMSE <= 0.05 m, max abs <= 0.10 m, times within 30 min, >= 30 days).
+same kind within 3 h (predicted on a 1-minute grid). The tolerance is DEC-30 TR-07, approved
+by the AI Team on 2026-12-07 (RMSE <= 0.05 m, max abs <= 0.10 m, times within 30 min, >= 30 days).
 """
 
 import argparse
@@ -66,7 +66,7 @@ class Stats:
 
 @dataclass(frozen=True)
 class Tolerance:
-    """DEC-30 TR-07 values as written in its Proposed change (not yet approved)."""
+    """DEC-30 TR-07, AGREED 2026-12-07 (AI Team, Rashwan)."""
 
     rmse_m: float = 0.05
     max_abs_m: float = 0.10
@@ -207,9 +207,9 @@ def run(set_path: Path, z0_m: Decimal, reference_path: Path, out: Path) -> Path:
         f"- Constituent set: `{set_path.name}` ({len(constituents)} constituents), Z0 {z0_m} m",
         f"- Reference: `{reference_path.name}`, {stats.points} heights over {stats.days:.2f} days, "
         f"{stats.events} high and low waters",
-        "- Tolerance: DEC-30 TR-07 as **Proposed** (not yet approved)",
+        "- Tolerance: DEC-30 TR-07 (AGREED 2026-12-07, AI Team)",
         "",
-        "| Statistic | Value | Proposed TR-07 | Result |",
+        "| Statistic | Value | TR-07 | Result |",
         "|---|---|---|---|",
         f"| RMSE | {stats.rmse_m:.4f} m | <= {tolerance.rmse_m} m | {_word(checks['rmse'])} |",
         f"| Max abs error | {stats.max_abs_m:.4f} m | <= {tolerance.max_abs_m} m | "

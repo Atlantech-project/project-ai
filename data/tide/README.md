@@ -25,7 +25,7 @@ uv run python -m tools.tide.validate --set data/tide/EOT20_DAMIETTA_V1.csv \
     --reference <damietta_admiralty.csv> --out <report dir>
 ```
 
-The reference CSV has columns `time_utc` (ISO 8601 with offset), `height_m` (above chart datum) and an optional `event` (`HW`/`LW`). The report gives RMSE, the maximum absolute error, the high- and low-water time errors and the duration, with a plot. They are judged against DEC-30 TR-07 as Proposed: RMSE ≤ 0.05 m, max ≤ 0.10 m, times within 30 min, at least 30 days.
+The reference CSV has columns `time_utc` (ISO 8601 with offset), `height_m` (above chart datum) and an optional `event` (`HW`/`LW`). The report gives RMSE, the maximum absolute error, the high- and low-water time errors and the duration, with a plot. They are judged against DEC-30 TR-07, approved by the AI Team on 2026-12-07: RMSE ≤ 0.05 m, max ≤ 0.10 m, times within 30 min, at least 30 days.
 
 **Re-creating the set.** Download the EOT20 ocean tides (`85762.zip` on SEANOE; only the inner `ocean_tides.zip` is needed) to a folder outside the repository, so that it holds `EOT20/ocean_tides/*.nc`. Then run:
 
