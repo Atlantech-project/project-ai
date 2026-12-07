@@ -4,14 +4,14 @@ Adapters for A1 ingestion. DEC-26 (Closed 2026-12-06) chose **Open-Meteo** as PR
 
 ## Provider evaluation
 
-The sources are the providers' own documentation, read on 2026-12-06, and Open-Meteo answers recorded for Damietta on 2026-12-06.
+The sources are the providers' own documentation, read on 2026-12-06, and answers recorded for Damietta: Open-Meteo on 2026-12-06 and 2026-12-07, Stormglass on 2026-12-07.
 
 | | Open-Meteo (PRIMARY) | Stormglass (SECONDARY) |
 |---|---|---|
 | APIs used | Forecast API `/v1/forecast` (wind, visibility) and Marine API `/v1/marine` (waves, current, sea level) | Weather point API `/v2/weather/point`, one request per point |
 | Variables used | `wind_speed_10m`, `wind_gusts_10m` (maximum over the preceding hour), `wind_direction_10m`, `visibility`; `wave_height`, `wave_period`, `wave_direction`, `ocean_current_velocity`, `ocean_current_direction`, `sea_level_height_msl` | `windSpeed`, `gust`, `windDirection`, `visibility`; `waveHeight`, `wavePeriod`, `waveDirection`, `currentSpeed`, `currentDirection`, `seaLevel` |
 | Units | Listed in `hourly_units` and read from each answer. Defaults: wind and current in km/h (selectable: m/s, kn, mph), visibility in m, waves and sea level in m, period in s | Fixed by the documentation, not in the answer: wind, gust and current in m/s; visibility in km; waves and sea level in m; period in s |
-| Directions | Wind and waves: the direction they come from. Current: "where the current is heading towards", which the adapter turns round | Wind, waves and current: "0° indicates … coming from north" |
+| Directions | Wind and waves: the direction they come from. Current: "where the current is heading towards", which the adapter turns round | Wind, waves and current: "0° indicates … coming from north". Confirmed for the current on the 2026-12-07 answers (next section) |
 | Sea level | Above global MSL, tides included ("not the lowest astronomical tide") | "Relative to MSL" |
 | Horizon | Forecast up to 16 days; Marine up to 8 days. Steps beyond 8 days have NULL marine fields | Up to 360 h (15 days) for the `sg` source, depending on the dataset |
 | Step / update cadence | Hourly. The update cadence depends on the model (GFS every hour, ECMWF every 6 h, ICON every 1 to 6 h; default best match) | Hourly; `sg` updated "every 4 hours (depending on dataset)" |
@@ -24,10 +24,12 @@ The sources are the providers' own documentation, read on 2026-12-06, and Open-M
 
 **A4 variables each provider lacks.** A4 reads `wind_speed`, `wind_gust`, `visibility`, `wave_height`, `current_speed` and `sea_level` (`part1/feasibility/model.py`).
 - **Open-Meteo:** none are missing. All six were present at every step of the recorded answers. Sea level is NULL until the MSL-above-LAT offset exists (DEC-26). Past day 8, the marine fields are NULL.
-- **Stormglass:** none are missing according to the documentation. This is not yet confirmed on a recorded answer, because no key was available on 2026-12-06.
+- **Stormglass:** none are missing. All six were present at every one of the 169 steps of the answers recorded on 2026-12-07 (`sg` source). Sea level is NULL until the offset exists.
 - **Not in `environment_forecast_points`:** current direction. The adapters return it as `current_direction_deg` (from, degrees true), but `point_rows()` leaves it out (AI-020 task decision).
 
 **Production.** Both free tiers are non-commercial. Each provider needs a paid plan before production (DEC-26 follow-up), and the port server needs outbound internet (AIBD-031).
+
+**Stormglass current direction, checked on real data (2026-12-07).** Over the 156 hours both providers cover, Stormglass `currentDirection` was compared with Open-Meteo's turned heading (towards + 180°). The mean difference is -0.6°, the median absolute difference 11.7°, and the concentration of the differences R = 0.92. Read as "towards", the mean difference would be 179°. Stormglass therefore gives the direction the current comes **from**, as documented, and it is not turned round. As a sanity check, wave directions, documented as "from" by both providers, agree to a median 5°. Test: `test_stormglass_recorded.py`.
 
 ## Rules (DEC-26)
 
@@ -44,5 +46,6 @@ The sources are the providers' own documentation, read on 2026-12-06, and Open-M
 - `open_meteo.py`, `stormglass.py`: `request_urls` / `request`, `fetch`, `parse`.
 - Fixtures in `tests/fixtures/providers/`:
   - **Recorded** Open-Meteo answers for Damietta: port point 31.46, 31.76, served from the grid cell at 31.4618, 31.7927; wave point 31.53, 31.76, served from the cell at 31.5417, 31.7917. The URLs and the retrieval time are in `RECORDED_2026-12-06.json`.
-  - **SYNTHETIC** Stormglass answers (`SYNTHETIC_stormglass_*.json`), hand-made from the documentation.
+  - **Recorded** Stormglass answers for the same points, 2026-12-07 12:00Z to 2026-12-14 12:00Z, 169 hourly steps (`stormglass_*_damietta_2026-12-07.json`), with Open-Meteo answers from the same run. The URLs and the retrieval time are in `RECORDED_2026-12-07.json`. The API key went in a header only and appears in no file.
+  - **SYNTHETIC** Stormglass answers (`SYNTHETIC_stormglass_*.json`), hand-made from the documentation; still used for the edge cases (a missing hour, another source).
 - `tools/providers/record_payloads.py` re-records both providers. It records Stormglass only when `STORMGLASS_API_KEY` is set, and strips the key from everything it writes.

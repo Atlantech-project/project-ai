@@ -989,7 +989,7 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 | Status | Closed |
 | Closing task | DEC-27 · Sprint 4 |
 | Affects | AI-021 · AI-042 · P2-F5 |
-| Decision | Closed (2026-12-06): Constants for Damietta come from the EOT20 global ocean tide model (DGFI-TUM, CC BY 4.0, 17 constituents) at the port's position, read with pyTMD. Datum: LAT, computed from these constituents over an 18.6-year prediction; the MSL-above-LAT offset (Z0) is recorded with the set and used by DEC-26 to put provider sea level on LAT. navigation_channel.depth_datum, berth.depth_datum and tide_constituent_sets.datum_reference are all 'LAT'. Validation reference: ADMIRALTY predictions for Damietta (EasyTide or NP202) over at least 30 days; tolerance in DEC-30 TR-07. A later constituent set may replace EOT20 with ADMIRALTY or tide-gauge constants. Approved by the AI Team (Rashwan), 2026-12-06. |
+| Decision | Closed (2026-12-06): Constants come from EOT20 at each port's coordinates (Damietta is the reference port for tests), read with pyTMD, on LAT. EOT20 is the global ocean tide model of DGFI-TUM (CC BY 4.0, 17 constituents). Datum: LAT, computed from these constituents over an 18.6-year prediction; the MSL-above-LAT offset (Z0) is recorded with the set and used by DEC-26 to put provider sea level on LAT. navigation_channel.depth_datum, berth.depth_datum and tide_constituent_sets.datum_reference are all 'LAT'. A later constituent set may replace EOT20, for example with tide-gauge constants. Approved by the AI Team (Rashwan), 2026-12-06. Changed 2026-12-07: no external reference table; DEC-27 does not depend on any external reference to be Closed. Approved by the AI Team (Rashwan). |
 
 <div dir="rtl">
 
