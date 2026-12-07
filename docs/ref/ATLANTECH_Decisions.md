@@ -39,7 +39,7 @@ This file lists every decision that must be closed before implementation, every 
 | DEC-19 | C-06 · Completion message | AI Team | Closed | Sprint 1 |
 | DEC-20 | Tug requirement formula | AI Team | Closed | Sprint 2 |
 | DEC-21 | Phase 1 delay-risk rule | AI Team | Closed | Sprint 3 |
-| DEC-22 | Financial-impact data in ranking | AI Team | Open | Sprint 4 |
+| DEC-22 | Financial-impact data in ranking | AI Team | Closed | Sprint 4 |
 | DEC-23 | Objective terms, weights and number of options | AI Team | Closed | Sprint 1 |
 | DEC-24 | Part 1 settings: horizon, time step, minimum window, slot | AI Team | Open | Sprint 4 |
 | DEC-25 | Uncertainty margin and window confidence | AI Team | Closed | Sprint 3 |
@@ -815,10 +815,10 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 | --- | --- |
 | Source | OD-06 |
 | Owner | AI Team |
-| Status | Open |
+| Status | Closed |
 | Closing task | DEC-22 · Sprint 4 |
 | Affects | AI-055 · AI-057 |
-| Decision | ______ |
+| Decision | Closed (2026-12-06): Option 1. Options are ranked by time only, using the DEC-23 score (waiting time and resource use). There is no financial-impact step, no cost term in objective_terms, and rationale templates show no money values. A cost model (cost per waiting hour, berth operating cost) is future work: once approved cost data exists it is added as a new objective term under a new decision, with a CT-18 seed update. Approved by the AI Team (Rashwan), 2026-12-06. |
 
 <div dir="rtl">
 
@@ -834,6 +834,13 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 2. An estimated cost per waiting hour.
 
 **Recommendation.** Option 1.
+
+**Follow-ups (they don't reopen DEC-22):**
+
+- The AI-055 task decision sub-detail "waits for DEC-22" is settled: DEC-22 is Closed, Option 1.
+- Architecture §8.8 "then by financial impact" is to be aligned by its owner.
+- Seed-spec DEC-22 row: no new objective term.
+- Tell the Backend and Frontend teams that P-38 shows no cost.
 
 ### DEC-23 · Objective terms, weights and number of options
 
@@ -2367,14 +2374,14 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 | Source | AI-055 (backlog guidance: "Interval variables and no-overlap; confirmed window as hard bound; deterministic seeds; 10 s limit"; criteria: known optima, zero hard-constraint violations, time limit, options ranked by the approved objective) · Architecture §8.4, §8.8–§8.10 · DEC-06 · DEC-20 (CP-SAT interface) · DEC-23 · DEC-32 · CT-10 · CT-18 §4–§5 · AI-050, AI-051 and AI-054 task decisions |
 | Owner | AI Team |
 | Status | Proposed |
-| Affects | AI-056 · AI-057 · AI-058 · AI-059 · AI-061 · AI-062 · DEC-22 (financial-impact ranking, Open) · DEC-23 (sub-details below; it is not reopened) |
+| Affects | AI-056 · AI-057 · AI-058 · AI-059 · AI-061 · AI-062 · DEC-22 (financial-impact ranking, Closed: Option 1) · DEC-23 (sub-details below; it is not reopened) |
 | Decision | ______ |
 | Proposed change | 2026-11-21 · AI-055 · (1) **`RESOURCE_COST` of an option = tugs assigned ÷ the request's `N_cap`** (DEC-20), in [0, 1]. DEC-23 and CT-18 name the term but never define it. Berth occupancy was considered and rejected: B3's Phase 1 service time depends on the terminal, not the berth (AI-052), so it is the same for every candidate berth and would be a constant. Requires AI Team confirmation. (2) **`WAITING_TIME` = (start − first allowed start) ÷ (last allowed start − first allowed start)** on the request's confirmed window; 0 when the window allows one start minute. "Worst possible value in the request" (CT-18 §5) is read as the last allowed start. (3) **Minute grid.** Starts and ends are whole UTC minutes: a window's first start rounds up, the last start is the last whole minute before the window end (half-open), a service time rounds up, and other holds widen to whole minutes. Every rounding is conservative. (4) **Scheduling first, then cost.** The model maximises the number of scheduled requests, then minimises Σ 1000 × (w_wait × `WAITING_TIME` + w_res × `RESOURCE_COST`). A request that cannot be placed is left unscheduled (`NOT_PLACED`), never forced or relaxed; AI-056 reports it. (5) **Score.** CP-SAT works on per-minute and per-tug coefficients rounded to 10⁻⁶ of a score unit; the reported `objective_score` is recomputed exactly and rounded half-up to 4 decimals (`decimal(14,4)`). (6) **Options.** Option 1 is the joint solution and holds resources (DEC-32 rule 3), whatever the alternatives score. Options 2 and 3 are solved one request at a time against every other request's option 1, each on a berth no better option of that request uses, and are kept only while their exact score ≤ option 1's × (1 + `solver_option_equivalence_pct` ÷ 100) (inclusive). (7) **Time limit.** `solver_time_limit_seconds` bounds the joint solve and the alternatives together; alternatives left without time are skipped with flag `ALTERNATIVES_TIME_LIMIT`. One search worker and seed 0, so the same input gives the same result unless the limit cuts the search. (8) **Pilot and tug interval.** Each pilot and tug works the whole option interval inside one active shift (its own, or its tug master's), as B2 checks it (DEC-32 rule 4 interim source). (9) **Re-check.** Every emitted option is checked by B2's `check_option`; a failure raises `SolverInvariantError` (a model defect, never a business outcome). (10) **Dependency.** OR-Tools `ortools>=9.15.6755` (cp314 wheels), locked in `uv.lock` with its declared dependencies (`absl-py`, `immutabledict`, `numpy`, `pandas`, `protobuf`, `typing-extensions`). · Reason: DEC-23 settles the terms and weights but not what each term measures, and the backlog does not say how options 2 and 3 are found · Evidence: `part2/solver/cpsat.py`, `part2/solver/model.py`; `tests/unit/part2/solver/test_cpsat.py` (51 tests) on branch `feature/AI-055-b5-cp-sat-allocation-model` · Impact: AI-056 (maps `SolveStatus` and `Unscheduled` to the CT-10 outcomes), AI-057 (term values for the rationale), AI-058 (`objective_score`, `solver_runs.objective_value`, `solve_time_ms`, `solver_version`) · Awaiting: AI Team (owner) |
 
 **Follow-ups (they don't reopen DEC-23):**
 
 - **AI-055 is not `DONE` before AI-045 exists** (user's ruling recorded with AI-051, 2026-11-20): B2 does not enforce UKC yet, so the solver may place a vessel at a berth where its draft equals the water depth.
-- **Financial-impact ranking** (Architecture §8.8 "then by financial impact") waits for DEC-22 (Open). Options are ranked by the DEC-23 score only.
+- **Financial-impact ranking** (Architecture §8.8 "then by financial impact") does not apply: DEC-22 is Closed, Option 1 (2026-12-06). Options are ranked by time only, using the DEC-23 score; there is no financial-impact step.
 - **Over-reservation:** with the DEC-32 interim interval, a pilot or tug must be free and on one shift for the whole berth stay, so long stays may find no pilot. Watch for `NOT_PLACED` caused by it (DEC-32 follow-up 3) until G-14 adds `pilot_start` / `pilot_end` and tug intervals.
 - **Scale:** the joint model was measured on synthetic instances only (40 requests, 4 berths, 8 tugs, 4 pilots within a 1 s limit in the unit tests). NFR-PERF figures are AI-061's.
 
