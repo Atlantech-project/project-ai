@@ -57,10 +57,17 @@ Local manual review of the diff in this session: the changed lines are exactly t
 - **DEC-30:** the `Proposed change` row on TR-07 (2026-12-06, DEC-27) is removed; it was only the tolerance for the cancelled validation. The TR-07 register row stays `DEFERRED`, as in `develop`. No new row.
 - **Not changed:**
   - The entry's heading ("… source, datum and reference") and the summary row.
-  - The pre-decision **Recommendation** paragraph, which still mentions "a published tide table as the validation reference". That paragraph records the options as they were before the decision, and the instruction said to keep the rest.
+  - The pre-decision **Recommendation** paragraph was left in this first change; it was reworded in a second commit the same day (below).
 
 **Document checks (2026-12-07):**
 - `git diff --check`: exit 0.
 - Line endings: every line of both changed files is CRLF.
 - Table cells: the DEC-27 Decision row has 2 cells; the TR-07 register row has 7, like its header; the DEC-27 summary row has 5; the rows of this record have 2.
 - `grep -rniE "admiralty|easytide|NP202"` over the files changed on this branch, `docs/ref`, `docs/tasks` and `data/`: one hit only, the quoted instruction above that cancels the validation.
+
+## Change 2026-12-07 (second commit): the Recommendation paragraph
+
+**Instruction and approval (user's message, 2026-12-07, quoted):** "On feature/DEC-27-tidal-constants-datum, one small commit: in docs/ref/ATLANTECH_Decisions.md reword the DEC-27 Recommendation paragraph so it no longer says "a published tide table as the validation reference and an error tolerance set in DEC-30"; say "This option; AI-021 checks the stored constants against pyTMD's own prediction at the same cell (no external reference table)". Note it in docs/tasks/status/DEC-27.md. … I approve this plan and APPLY CHANGES (Rashwan, 2026-12-07)."
+
+- **DEC-27 Recommendation paragraph:** now reads "This option; AI-021 checks the stored constants against pyTMD's own prediction at the same cell (no external reference table)." No other line changed.
+- **Document checks (2026-12-07):** `git diff --check` exit 0; every line of both files is CRLF; the reworded line is a paragraph, not a table row. The grep of the first change, run again over `docs/ref` and `docs/tasks` (`data/` does not exist on this branch), finds only lines 47 and 66 of this record, as before.
