@@ -1,11 +1,11 @@
 # DEC-27 · Tidal constants source, datum and reference
 | Field | Value |
 |---|---|
-| Status | IN REVIEW (documents only; DONE when its PR merges). DEC-27 itself is Closed, Option 1 |
+| Status | IN REVIEW (documents only; PR #84 open; DONE when it merges). DEC-27 itself is Closed, Option 1; changed 2026-12-07 (no external reference table) |
 | Owner | AI Team |
 | Branch | `feature/DEC-27-tidal-constants-datum` (from ``feature/DEC-26-weather-providers` at `41321fb``) |
 | Plan | documented exception: decision task, no separate plan file. The steps in the user's message of 2026-12-06 are the plan · approved: yes, 2026-12-06 (same message) |
-| Updated | 2026-12-06 |
+| Updated | 2026-12-07 |
 
 Decision task. No code, config or tests changed.
 
@@ -30,7 +30,7 @@ Evidence, quoted from the user's message of 2026-12-06: "My approvals (Rashwan, 
 
 ## Contract / decision items
 - **DEC-27:** Closed, Option 1 (2026-12-06), approved by the AI Team (Rashwan).
-- **DEC-30:** Proposed change row on TR-07; awaits the AI Team. DEC-30 stays Open.
+- **DEC-30:** the Proposed change row on TR-07 that this task added on 2026-12-06 was removed on 2026-12-07 (see below). TR-07 stays `DEFERRED`, as in `develop`. DEC-30 stays Open.
 - **DEC-26:** referenced only. No contract changed.
 
 ## Review findings
@@ -41,3 +41,26 @@ Local manual review of the diff in this session: the changed lines are exactly t
 2. `tide_constituent_sets` has no source, licence or epoch column: AI-021 records them in its provenance file and `version_label`.
 3. FES2022 cross-check if an AVISO+ account is obtained.
 - PortHub is not touched in this task.
+
+## Change 2026-12-07: no external reference table
+
+**Instruction and approval (user's message, 2026-12-07, quoted):** "I approve this plan and APPLY CHANGES for each commit below (Rashwan, AI Team, 2026-12-07), once your checks pass. My instruction today: the ADMIRALTY validation is cancelled, there is no external reference table, and I do not want a replacement reference. The product is SaaS for all Egyptian ports; tide is computed from the EOT20 constants every 24 hours."
+
+**Changed in `docs/ref/ATLANTECH_Decisions.md`:**
+- **DEC-27 Decision row:**
+  - Now begins "Constants come from EOT20 at each port's coordinates (Damietta is the reference port for tests), read with pyTMD, on LAT".
+  - The validation-reference sentence and its tolerance pointer to DEC-30 TR-07 are removed; the cancelled validation reference is no longer named.
+  - "A later constituent set may replace EOT20" is kept, now "for example with tide-gauge constants".
+  - Added: "Changed 2026-12-07: no external reference table; DEC-27 does not depend on any external reference to be Closed. Approved by the AI Team (Rashwan)."
+  - The datum, Z0, depth-datum and 2026-12-06 approval text is unchanged.
+- **DEC-27 follow-ups:** unchanged. None named the cancelled reference: the chart-datum check (channel and berth depths on LAT), the provenance note and the FES2022 cross-check stay.
+- **DEC-30:** the `Proposed change` row on TR-07 (2026-12-06, DEC-27) is removed; it was only the tolerance for the cancelled validation. The TR-07 register row stays `DEFERRED`, as in `develop`. No new row.
+- **Not changed:**
+  - The entry's heading ("… source, datum and reference") and the summary row.
+  - The pre-decision **Recommendation** paragraph, which still mentions "a published tide table as the validation reference". That paragraph records the options as they were before the decision, and the instruction said to keep the rest.
+
+**Document checks (2026-12-07):**
+- `git diff --check`: exit 0.
+- Line endings: every line of both changed files is CRLF.
+- Table cells: the DEC-27 Decision row has 2 cells; the TR-07 register row has 7, like its header; the DEC-27 summary row has 5; the rows of this record have 2.
+- `grep -rniE "admiralty|easytide|NP202"` over the files changed on this branch, `docs/ref`, `docs/tasks` and `data/`: one hit only, the quoted instruction above that cancels the validation.

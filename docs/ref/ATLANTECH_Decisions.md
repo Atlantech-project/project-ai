@@ -989,7 +989,7 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 | Status | Closed |
 | Closing task | DEC-27 · Sprint 4 |
 | Affects | AI-021 · AI-042 · P2-F5 |
-| Decision | Closed (2026-12-06): Constants for Damietta come from the EOT20 global ocean tide model (DGFI-TUM, CC BY 4.0, 17 constituents) at the port's position, read with pyTMD. Datum: LAT, computed from these constituents over an 18.6-year prediction; the MSL-above-LAT offset (Z0) is recorded with the set and used by DEC-26 to put provider sea level on LAT. navigation_channel.depth_datum, berth.depth_datum and tide_constituent_sets.datum_reference are all 'LAT'. Validation reference: ADMIRALTY predictions for Damietta (EasyTide or NP202) over at least 30 days; tolerance in DEC-30 TR-07. A later constituent set may replace EOT20 with ADMIRALTY or tide-gauge constants. Approved by the AI Team (Rashwan), 2026-12-06. |
+| Decision | Closed (2026-12-06): Constants come from EOT20 at each port's coordinates (Damietta is the reference port for tests), read with pyTMD, on LAT. EOT20 is the global ocean tide model of DGFI-TUM (CC BY 4.0, 17 constituents). Datum: LAT, computed from these constituents over an 18.6-year prediction; the MSL-above-LAT offset (Z0) is recorded with the set and used by DEC-26 to put provider sea level on LAT. navigation_channel.depth_datum, berth.depth_datum and tide_constituent_sets.datum_reference are all 'LAT'. A later constituent set may replace EOT20, for example with tide-gauge constants. Approved by the AI Team (Rashwan), 2026-12-06. Changed 2026-12-07: no external reference table; DEC-27 does not depend on any external reference to be Closed. Approved by the AI Team (Rashwan). |
 
 <div dir="rtl">
 
@@ -1154,7 +1154,6 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 | Affects | AI-008 · AI-072 |
 | Decision | ______ |
 | Proposed change | 2026-10-31 · AI-008 · Adopt the thresholds register below as the DEC-30 decision: 6 `FILLED`, 13 `DEFERRED` (each with an owner and the task that needs it), 1 `OUT OF MVP SCOPE` and 7 `REFERENCE` rows. A value becomes `AGREED` only when this change is approved · Reason: there is no single register yet. CT-18 waits on DEC-30 for `drift_psi_threshold`, `drift_mae_threshold` and the `safety_constraints` defaults, and AI-016 waits on it for the coverage gate · Evidence: the register below; `docs/tasks/status/AI-008.md`. Every `FILLED` value is traced to a non-NFR source; NFR figures and IDs are not used as sources (user ruling, 2026-10-31) · Impact: AI-016 · AI-021 · AI-024 · AI-044 · AI-061 · AI-071 · AI-072 · AI-090 · AI-101 to AI-103 · AI-104; CT-18 seed (Backend Team); CT-25 (QA Team) · Awaiting: AI Team owner, with approval by the whole team (option 1) |
-| Proposed change | 2026-12-06 · DEC-27 · On TR-07 (tide prediction tolerance and test period): RMSE <= 0.05 m, maximum absolute error <= 0.10 m, and high and low water times within 30 minutes, over at least 30 days of ADMIRALTY predictions · Reason: DEC-27 is Closed (2026-12-06) and sets the validation reference but leaves the tolerance to DEC-30; TR-07 is DEFERRED · Evidence: DEC-27 Decision row; TR-07 row of the register · Impact: AI-021 (tide-model validation), AI-042 · Awaiting: AI Team (owner). DEC-30 stays Open |
 
 <div dir="rtl">
 
