@@ -1003,7 +1003,7 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 
 1. Published constants for Damietta on LAT.
 
-**Recommendation.** This option, with a published tide table as the validation reference and an error tolerance set in DEC-30.
+**Recommendation.** This option; AI-021 checks the stored constants against pyTMD's own prediction at the same cell (no external reference table).
 
 **Follow-ups (they don't reopen DEC-27):**
 
