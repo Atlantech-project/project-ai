@@ -13,6 +13,7 @@ dependencies = [
     "jsonschema>=4.26.0",
     "ortools>=9.15.6755",
     "pymysql>=1.2.3",
+    "pytmd>=3.1.0",
     "redis>=8.1.0",
     "rfc3339-validator>=0.1.4",
     "sqlalchemy>=2.1.6",
@@ -35,6 +36,8 @@ lint = [
 dev = [
     { include-group = "test" },
     { include-group = "lint" },
+    "h5py>=3.16.0",
+    "matplotlib>=3.11.2",
 ]
 
 [tool.uv]
@@ -61,6 +64,11 @@ python_version = "3.14"
 strict = true
 # Explicit scope. Each module directory is added here when it gains Python code.
 files = ["common", "edi", "part1", "part2", "part3", "tests", "tools"]
+
+[[tool.mypy.overrides]]
+# pyTMD ships no type information (AI-021); its calls are typed at our boundary.
+module = ["pyTMD", "pyTMD.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
