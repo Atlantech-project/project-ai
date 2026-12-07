@@ -1189,6 +1189,7 @@ Workers treat an unknown ENUM value they read as a warning and skip the row; the
 | Reviewers | Backend Team · AI Team (codes it depends on) |
 | Output | `contracts/ai/seed-spec.json` · `contracts/db/reference-seed.json` |
 | Status | Approved v1.1 · 2026-11-04 (DEC-59; AI Team approval reported by Marwan) · Approved v1.0 · 2026-10-27 (DEC-12 · DEC-23). Values marked ⟨AI⟩ arrive with the `seed-spec.json` PR |
+| Proposed change | 2026-12-06 · DEC-24 · **Proposed v1.2** (minor change; the current approved version in this file is v1.1) · in §4, set the values and bounds of the four Part 1 keys: `part1_assessment_horizon_hours` = 72 (min 24, max 168); `part1_time_step_minutes` = 30 (min 10, max 60); `part1_min_window_minutes` = 60 (min 30, max 240, a multiple of the time step); `demand_slot_minutes` = 60 (min 30, max 240) · Reason: §4 lists these four keys with the value marked ⟨AI⟩ and no bounds; DEC-24 is Closed (2026-12-06, approved by the AI Team (Rashwan)) · Evidence: DEC-24 Decision row · Impact: `contracts/ai/seed-spec.json` (next AI-009 delivery), Backend seeder and the save-time min/max checks, AI-047, AI-048 · Awaiting: Backend Team (reviewer) |
 
 **1. Scope.**
 
