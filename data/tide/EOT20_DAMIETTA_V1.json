@@ -47,5 +47,15 @@
   "lat_relative_to_msl_m": -0.2433,
   "lat_at": "2038-03-21T02:20:00+00:00",
   "z0_m": "0.243",
+  "self_consistency": {
+    "check": "stored set (column precision) vs pyTMD prediction from the unrounded model constants at the same cell; bound = sum f (0.00005 m + A x 0.0005 deg)",
+    "start": "2026-01-01T00:00:00+00:00",
+    "days": 30,
+    "step_minutes": 10,
+    "max_abs_m": 0.000154,
+    "rms_m": 6.28e-05,
+    "max_rounding_bound_m": 0.0009057,
+    "passed": true
+  },
   "computed_on": "2026-12-07"
 }

@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Final
+from typing import Final
 
 import numpy as np
 import numpy.typing as npt
@@ -25,10 +25,13 @@ from tools.tide.constituents import (
     CORRECTIONS,
     EOT20_CODES,
     Constituent,
+    LowestAstronomicalTide,
+    SelfConsistency,
+    check_self_consistency,
     lowest_astronomical_tide,
     make_constituent,
+    write_constituents,
 )
-from tools.tide.validate import write_constituents
 
 MODEL: Final = "EOT20"
 DOI: Final = "https://doi.org/10.17882/79489"
@@ -68,6 +71,7 @@ class Extraction:
     constituents: list[Constituent]
     method: str
     cell: Cell | None  # the ocean cell used when the position is land, else None
+    model_hc: dict[str, complex]  # the unrounded model constants at that point (m), by name
 
 
 def extract(model_dir: Path, latitude: float, longitude: float) -> Extraction:
@@ -95,6 +99,7 @@ def extract(model_dir: Path, latitude: float, longitude: float) -> Extraction:
         point = ds.sel(x=cell.longitude, y=cell.latitude)
         method = "nearest ocean cell: the position is land (NaN) in the model grid"
     constituents = []
+    model_hc: dict[str, complex] = {}
     for name in names:
         amplitude = float(np.asarray(point[name].tmd.amplitude.values).ravel()[0])
         phase = float(np.asarray(point[name].tmd.phase.values).ravel()[0])
@@ -102,7 +107,8 @@ def extract(model_dir: Path, latitude: float, longitude: float) -> Extraction:
         if unit not in ("m", "meter", "meters", "metre", "metres"):
             raise ValueError(f"{name}: amplitude unit {unit!r} is not metres")
         constituents.append(make_constituent(name, amplitude, phase))
-    return Extraction(sorted(constituents, key=lambda c: c.code), method, cell)
+        model_hc[name] = complex(np.asarray(point[name].values).ravel()[0])
+    return Extraction(sorted(constituents, key=lambda c: c.code), method, cell, model_hc)
 
 
 def provenance(
@@ -111,7 +117,8 @@ def provenance(
     latitude: float,
     longitude: float,
     epoch: datetime,
-    lat_result: Any,
+    lat_result: LowestAstronomicalTide,
+    consistency: SelfConsistency,
     pytmd_version: str,
 ) -> dict[str, object]:
     return {
@@ -144,6 +151,17 @@ def provenance(
         "lat_relative_to_msl_m": round(lat_result.lat_m, 4),
         "lat_at": lat_result.at.isoformat(),
         "z0_m": str(lat_result.z0_m),
+        "self_consistency": {
+            "check": "stored set (column precision) vs pyTMD prediction from the unrounded "
+            "model constants at the same cell; bound = sum f (0.00005 m + A x 0.0005 deg)",
+            "start": consistency.start.isoformat(),
+            "days": consistency.days,
+            "step_minutes": consistency.step_minutes,
+            "max_abs_m": round(consistency.max_abs_m, 7),
+            "rms_m": round(consistency.rms_m, 7),
+            "max_rounding_bound_m": round(consistency.max_bound_m, 7),
+            "passed": consistency.passed,
+        },
         "computed_on": epoch.date().isoformat(),
     }
 
@@ -160,6 +178,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     extraction = extract(args.model_dir, args.latitude, args.longitude)
     start = datetime.fromisoformat(args.lat_start)
     lat_result = lowest_astronomical_tide(extraction.constituents, start)
+    consistency = check_self_consistency(extraction.constituents, extraction.model_hc, start)
+    if not consistency.passed:
+        raise SystemExit(f"self-consistency check failed: {consistency}")
     args.out.mkdir(parents=True, exist_ok=True)
     write_constituents(args.out / f"{args.label}.csv", extraction.constituents)
     record = provenance(
@@ -169,6 +190,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         args.longitude,
         datetime.now(UTC),
         lat_result,
+        consistency,
         pyTMD.version.version,
     )
     path = args.out / f"{args.label}.json"

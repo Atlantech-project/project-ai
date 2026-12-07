@@ -2,20 +2,30 @@
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from math import radians
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from tools.tide.constituents import (
+    AMPLITUDE_ROUNDING_M,
     EOT20_CODES,
+    PHASE_ROUNDING_DEG,
     Constituent,
     as_datetime64,
+    check_self_consistency,
     db_code,
+    harmonics,
     lowest_astronomical_tide,
     make_constituent,
+    nodal_factors,
     predict,
     pytmd_name,
+    read_constituents,
+    rounding_bound,
     speed_deg_per_hour,
+    write_constituents,
 )
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -121,3 +131,80 @@ def test_lat_includes_the_nodal_cycle() -> None:
 def test_lat_needs_an_aware_start() -> None:
     with pytest.raises(ValueError, match="UTC"):
         lowest_astronomical_tide([make_constituent("s2", 0.5, 0.0)], T0.replace(tzinfo=None))
+
+
+def _model(phase_shift: float = 0.0, amplitude_shift: float = 0.0) -> dict[str, complex]:
+    """SYNTHETIC unrounded model constants (more decimals than the columns hold)."""
+    values = {
+        "m2": (0.102734567, 238.7523456),
+        "s2": (0.057012345, 249.8297654),
+        "k1": (0.024498765, 276.0741234),
+        "o1": (0.016187654, 242.8734567),
+    }
+    return {
+        name: complex((a + amplitude_shift) * np.exp(-1j * np.radians(g + phase_shift)))
+        for name, (a, g) in values.items()
+    }
+
+
+def _stored(model: dict[str, complex]) -> list[Constituent]:
+    return [
+        make_constituent(n, abs(hc), float(np.degrees(np.arctan2(-hc.imag, hc.real))))
+        for n, hc in model.items()
+    ]
+
+
+def test_s2_has_no_nodal_modulation() -> None:
+    f = nodal_factors(["s2"], _hours(T0, 24))
+    np.testing.assert_allclose(f, 1.0)
+
+
+def test_the_rounding_bound_is_half_a_unit_of_each_stored_decimal() -> None:
+    s2 = make_constituent("s2", 0.5, 10.0)
+    bound = rounding_bound([s2], _hours(T0, 3))
+    expected = AMPLITUDE_ROUNDING_M + (0.5 + AMPLITUDE_ROUNDING_M) * radians(PHASE_ROUNDING_DEG)
+    np.testing.assert_allclose(bound, expected)
+    assert AMPLITUDE_ROUNDING_M == 0.00005 and PHASE_ROUNDING_DEG == 0.0005
+
+
+def test_a_rounded_set_reproduces_its_model_within_the_bound() -> None:
+    model = _model()
+    result = check_self_consistency(_stored(model), model, T0, days=30)
+    assert result.passed
+    assert 0 < result.max_abs_m <= result.max_bound_m
+    assert result.days == 30 and result.step_minutes == 10
+
+
+def test_an_amplitude_off_by_more_than_rounding_fails() -> None:
+    result = check_self_consistency(_stored(_model()), _model(amplitude_shift=0.0003), T0, days=2)
+    assert not result.passed
+
+
+def test_a_phase_off_by_more_than_rounding_fails() -> None:
+    # 0.5 deg on M2 (0.103 m) moves heights by up to ~0.9 mm, above the ~0.2 mm bound.
+    result = check_self_consistency(_stored(_model()), _model(phase_shift=0.5), T0, days=2)
+    assert not result.passed
+
+
+def test_the_check_needs_the_same_constituents_and_an_aware_start() -> None:
+    model = _model()
+    with pytest.raises(ValueError, match="different constituents"):
+        check_self_consistency(_stored(model)[:2], model, T0)
+    with pytest.raises(ValueError, match="UTC"):
+        check_self_consistency(_stored(model), model, T0.replace(tzinfo=None))
+
+
+def test_harmonics_round_trip_the_stored_values() -> None:
+    hc = harmonics([make_constituent("m2", 0.1027, 238.752)])["m2"]
+    assert abs(hc) == pytest.approx(0.1027)
+    assert np.degrees(np.arctan2(-hc.imag, hc.real)) % 360 == pytest.approx(238.752)
+
+
+def test_the_set_file_round_trips(tmp_path: Path) -> None:
+    rows = _stored(_model())
+    path = tmp_path / "set.csv"
+    write_constituents(path, rows)
+    assert read_constituents(path) == rows
+    assert path.read_text(encoding="utf-8").splitlines()[0] == (
+        "constituent_code,amplitude,phase_lag,speed_deg_per_hour"
+    )

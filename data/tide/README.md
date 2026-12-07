@@ -13,19 +13,13 @@
 | LAT | -0.2433 m below MSL (2038-03-21 02:20 UTC). It is the minimum of a prediction from the stored (rounded) set over 18.61 years from 2026-01-01T00:00Z, at 10-minute steps |
 | Phase | Greenwich phase lag g, degrees in [0, 360): h = Σ f·A·cos(V + u − g) |
 
-**Checks.**
-- The stored set reproduces pyTMD's own prediction from the model cell within 0.17 mm (RMS 0.07 mm) over 30 days from 2026-12-01. The difference is rounding to the column scales.
-- Tidal range at the cell over those 30 days: -0.194 m to +0.221 m about MSL.
+**Self-consistency check (the only check; there is no external reference table, by the AI Team's instruction of 2026-12-07).** The stored set, at the column precision, must reproduce pyTMD's own prediction from the unrounded EOT20 constants at the same cell. The allowed difference comes only from that rounding:
+- an amplitude stored to 4 decimals is off by at most 0.00005 m;
+- a phase stored to 3 decimals is off by at most 0.0005°;
+- so each constituent moves the height by at most f·(0.00005 m + A·0.0005°) (in radians). The bound is the sum over the 17 constituents, with pyTMD's nodal factor f at each time step.
+- The stored speed is not used by the prediction, so it adds nothing.
 
-**Validation against ADMIRALTY: NOT RUN.** `_local_scripts/damietta_admiralty.csv` was not available on 2026-12-07. With it, run:
-
-```
-uv run python -m tools.tide.validate --set data/tide/EOT20_DAMIETTA_V1.csv \
-    --provenance data/tide/EOT20_DAMIETTA_V1.json \
-    --reference <damietta_admiralty.csv> --out <report dir>
-```
-
-The reference CSV has columns `time_utc` (ISO 8601 with offset), `height_m` (above chart datum) and an optional `event` (`HW`/`LW`). The report gives RMSE, the maximum absolute error, the high- and low-water time errors and the duration, with a plot. They are judged against DEC-30 TR-07, approved by the AI Team on 2026-12-07: RMSE ≤ 0.05 m, max ≤ 0.10 m, times within 30 min, at least 30 days.
+Result, in `EOT20_DAMIETTA_V1.json` (`self_consistency`), over 30 days from 2026-01-01T00:00Z at 10-minute steps: largest difference **0.154 mm** (RMS 0.063 mm), against a largest bound of **0.906 mm**. Every step is within its own bound: **passed**. The extraction stops with an error if the check fails.
 
 **Re-creating the set.** Download the EOT20 ocean tides (`85762.zip` on SEANOE; only the inner `ocean_tides.zip` is needed) to a folder outside the repository, so that it holds `EOT20/ocean_tides/*.nc`. Then run:
 
@@ -34,4 +28,4 @@ uv run python -m tools.tide.extract_eot20 --model-dir <folder> --latitude 31.46 
     --label EOT20_DAMIETTA_V1 --out data/tide
 ```
 
-The model files are never committed.
+The model files are never committed. The command also re-runs the self-consistency check and writes its result into the provenance file.

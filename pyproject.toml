@@ -37,7 +37,6 @@ dev = [
     { include-group = "test" },
     { include-group = "lint" },
     "h5py>=3.16.0",
-    "matplotlib>=3.11.2",
 ]
 
 [tool.uv]
