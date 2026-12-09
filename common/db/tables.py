@@ -902,3 +902,27 @@ USERS: Final = sa.Table(
     sa.Column("created_at", UtcDateTime(), nullable=False),
     sa.Column("updated_at", UtcDateTime(fsp=6), nullable=False),
 )
+
+# Tables Part 1 only reads for A1 and A2 (AI-040, AI-042); the Backend owns them (CT-15).
+
+TIDE_CONSTITUENT_SETS: Final = sa.Table(
+    "tide_constituent_sets",
+    metadata,
+    sa.Column("id", _ID, primary_key=True),
+    sa.Column("version_label", mysql.VARCHAR(40), nullable=False),
+    sa.Column("datum_reference", mysql.VARCHAR(40), nullable=False),
+    sa.Column("valid_from", mysql.DATE(), nullable=False),
+    sa.Column("is_active", mysql.TINYINT(1), nullable=False),
+    sa.Column("active_key", mysql.TINYINT(), info=GENERATED_INFO),
+)
+
+TIDE_CONSTITUENTS: Final = sa.Table(
+    "tide_constituents",
+    metadata,
+    sa.Column("id", _ID, primary_key=True),
+    sa.Column("constituent_set_id", _ID, nullable=False),
+    sa.Column("constituent_code", mysql.VARCHAR(10), nullable=False),
+    sa.Column("amplitude", mysql.DECIMAL(8, 4), nullable=False),
+    sa.Column("phase_lag", mysql.DECIMAL(7, 3), nullable=False),
+    sa.Column("speed_deg_per_hour", mysql.DECIMAL(10, 6), nullable=False),
+)
