@@ -79,3 +79,32 @@ def test_the_factory_builds_the_primary_and_the_secondary_with_its_key_from_the_
     assert first.msl_above_lat_m == Decimal("0.243")
     assert isinstance(second, StormglassProvider) and second.api_key == "k-1"
     assert provider_factory({})(position, None)[1].api_key is None  # type: ignore[attr-defined]
+
+
+def test_a_failed_pull_does_not_skip_the_tide_job(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import part1.scheduler.loop as loop
+
+    capture(caplog)
+    calls: list[str] = []
+    closed: list[bool] = []
+
+    class FakeConnection:
+        def close(self) -> None:
+            closed.append(True)
+
+    def pull(*args: object) -> None:
+        calls.append("pull")
+        raise ConnectionError("db")
+
+    def tide(*args: object) -> None:
+        calls.append("tide")
+
+    monkeypatch.setattr(loop, "pull_tick", pull)
+    monkeypatch.setattr(loop, "tide_tick", tide)
+    loop.scheduler_tick(FakeConnection, lambda *a: [], NOW)  # type: ignore[arg-type]
+    assert calls == ["pull", "tide"] and closed == [True]
+    assert [
+        e["exception"] for e in events(caplog) if e["event"] == "part1_scheduler_tick_failed"
+    ] == ["ConnectionError"]

@@ -1,9 +1,12 @@
-"""The Part 1 scheduler loop (AI-040; D16: inside Part 1, no Laravel call).
+"""The Part 1 scheduler loop (AI-040, AI-042; D16: inside Part 1, no Laravel call).
 
-Each tick opens a session as `w_part1`, reads `port_settings` (per job, no cache, CT-18 §4) and
-pulls when the latest SCHEDULED pull, successful or failed, is `weather_pull_hours` or more old.
-A failed pull waits for the next interval: DEC-04 retries cover queue jobs, not this schedule.
-A tick that fails is logged and the loop goes on.
+Each tick opens a session as `w_part1` and runs two jobs, each in its own transaction and each
+reading `port_settings` (per job, no cache, CT-18 §4):
+- the A1 pull, when the latest SCHEDULED pull, successful or failed, is `weather_pull_hours` or
+  more old. A failed pull waits for the next interval: DEC-04 retries cover queue jobs only;
+- the A2 tide run, daily (`tide_horizon_days` ahead). A failed computation writes nothing, is
+  logged, and leaves the previous run current; it is tried again on the next tick.
+A job that fails is logged and the loop goes on.
 """
 
 import logging
@@ -29,10 +32,12 @@ from part1.ingestion.providers import OpenMeteoProvider, Provider, StormglassPro
 from part1.ingestion.scheduled import ProviderFactory, PullReport, scheduled_pull
 from part1.ingestion.store import latest_scheduled_attempt
 from part1.providers.result import Location
+from part1.tide.compute import Heights, daily_tide_run, heights_on_datum
 
 INTERVAL_KEY: Final = "weather_pull_hours"
 TICK_SECONDS: Final = 60
 TICK_FAILED: Final = "part1_scheduler_tick_failed"
+TIDE_FAILED: Final = "tide_computation_failed"
 
 
 def pull_due(last_attempt: datetime | None, now: datetime, *, interval_hours: int) -> bool:
@@ -63,6 +68,36 @@ def pull_tick(
         },
     )
     return report
+
+
+def tide_tick(
+    connection: Connection, now: datetime, heights: Heights = heights_on_datum
+) -> int | None:
+    """Compute the daily tide run if due. On any error: nothing written, logged, None."""
+    try:
+        with transaction(connection):
+            run_id = daily_tide_run(connection, read_port_settings(connection), now, heights)
+    except Exception as error:  # noqa: BLE001 - keep the existing predictions (architecture §7.3)
+        log_event(logging.ERROR, TIDE_FAILED, {"exception": type(error).__name__})
+        return None
+    if run_id is not None:
+        log_event(logging.INFO, "tide_computation_done", {"tide_prediction_run_id": run_id})
+    return run_id
+
+
+def scheduler_tick(
+    connect: Callable[[], Connection], build_providers: ProviderFactory, now: datetime
+) -> None:
+    """One tick: the pull, then the tide job, so a failed pull never skips the tide."""
+    connection = connect()
+    try:
+        try:
+            pull_tick(connection, build_providers, now)
+        except Exception as error:  # noqa: BLE001 - logged; the tide job still runs
+            log_event(logging.ERROR, TICK_FAILED, {"exception": type(error).__name__})
+        tide_tick(connection, now)
+    finally:
+        connection.close()
 
 
 def run_loop(
@@ -100,11 +135,7 @@ def main(env: Mapping[str, str] = os.environ) -> int:  # pragma: no cover - proc
     build = provider_factory(env)
 
     def tick(now: datetime) -> None:
-        connection = connect_worker(settings)
-        try:
-            pull_tick(connection, build, now)
-        finally:
-            connection.close()
+        scheduler_tick(lambda: connect_worker(settings), build, now)
 
     run_loop(tick, clock=lambda: datetime.now(UTC), sleep=time.sleep, stop=lambda: False)
     return 0

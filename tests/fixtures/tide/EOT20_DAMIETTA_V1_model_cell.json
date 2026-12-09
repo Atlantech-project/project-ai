@@ -1,0 +1,82 @@
+{
+  "_what": "Unrounded EOT20 harmonic constants at the model cell used for EOT20_DAMIETTA_V1 (not SYNTHETIC: model values). Used by the AI-042 CI self-consistency check, which replaces the cancelled external-reference validation.",
+  "source": "EOT20 global ocean tide model (DGFI-TUM), ocean tides, https://doi.org/10.17882/79489",
+  "licence": "CC BY 4.0 (credit: Hart-Davis et al., EOT20, DGFI-TUM, SEANOE)",
+  "set": "EOT20_DAMIETTA_V1",
+  "model_cell": {
+    "latitude": 31.5,
+    "longitude": 31.75
+  },
+  "extracted": "2026-12-09 with tools.tide.extract_eot20.extract(model_dir, 31.46, 31.76).model_hc, pyTMD 3.1.0; the model files stay outside the repository",
+  "units": "metres; hc = A * exp(-i g) as [real, imag], by pyTMD constituent name",
+  "harmonic_constants": {
+    "2n2": [
+      -0.00206655100453645,
+      0.001994100947631523
+    ],
+    "j1": [
+      -9.553757030516856e-05,
+      0.000703124504070729
+    ],
+    "k1": [
+      0.0025932479539187616,
+      0.02437205342575908
+    ],
+    "k2": [
+      -0.006078830785118045,
+      0.016749140927568077
+    ],
+    "m2": [
+      -0.05327696461507002,
+      0.08780620421515778
+    ],
+    "m4": [
+      -0.0006881580024492016,
+      0.002621311051771045
+    ],
+    "mf": [
+      0.0018940192740410566,
+      0.0017892408650368452
+    ],
+    "mm": [
+      -0.0006939282827079303,
+      0.0010425183104234746
+    ],
+    "n2": [
+      -0.007686874357750646,
+      0.015071934788720678
+    ],
+    "o1": [
+      -0.007404206870123742,
+      0.014452578775526493
+    ],
+    "p1": [
+      0.001313081705011427,
+      0.008719484396278858
+    ],
+    "q1": [
+      -0.003930686367675661,
+      0.003382326420396568
+    ],
+    "s1": [
+      0.006043231384828687,
+      -0.005732689425349237
+    ],
+    "s2": [
+      -0.019665763396769804,
+      0.05353722328785805
+    ],
+    "sa": [
+      0.011560152950696649,
+      0.03622294262284413
+    ],
+    "ssa": [
+      0.0012174379650969056,
+      0.0013603937719017265
+    ],
+    "t2": [
+      0.0010622504539787756,
+      0.004756742937024683
+    ]
+  }
+}
