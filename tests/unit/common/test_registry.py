@@ -1,5 +1,6 @@
 """Model registry (AI-070): artefact store, hash check, champion read and Phase 1 fallback."""
 
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -10,11 +11,15 @@ from common import registry
 from common.registry import (
     ArtifactError,
     ArtifactStore,
+    FallbackReason,
+    LoadedModel,
     ModelKey,
     ModelVersion,
+    NoChampion,
     RegistryError,
     load_champion,
     read_champion,
+    resolve_champion,
 )
 
 TRAINED = datetime(2026, 11, 1, tzinfo=UTC)
@@ -135,3 +140,169 @@ def test_champion_with_a_damaged_artefact_raises(
     _fake_db(monkeypatch, [_row(7)])
     with pytest.raises(ArtifactError):
         load_champion(NO_DB, ModelKey.M2_SERVICE_TIME, ArtifactStore(tmp_path))
+
+
+# --- AI-070 completion: the fallback result, never a crash (registry-completion) -------------
+
+
+def _events(caplog: pytest.LogCaptureFixture) -> list[dict[str, Any]]:
+    return [
+        {**getattr(r, "fields", {}), "event": r.getMessage(), "level": r.levelno}
+        for r in caplog.records
+        if hasattr(r, "fields")
+    ]
+
+
+@pytest.mark.parametrize("model_key", list(ModelKey))
+def test_every_model_user_gets_the_phase_1_fallback_without_a_champion(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    model_key: ModelKey,
+) -> None:
+    # One model user per key: M2 → B3, M3 → A7, M4 → B4, FORECAST_BIAS_CORRECTION → C4.
+    caplog.set_level(logging.INFO, logger="common.runtime")
+    _fake_db(monkeypatch, [])
+
+    result = resolve_champion(NO_DB, model_key, ArtifactStore(tmp_path))
+
+    assert result == NoChampion(model_key, FallbackReason.NO_CHAMPION, None)
+    [event] = [e for e in _events(caplog) if e["event"] == "model_champion_fallback"]
+    assert (event["model_key"], event["reason"], event["level"]) == (
+        model_key.value,
+        "NO_CHAMPION",
+        logging.INFO,
+    )
+
+
+def test_a_tampered_artefact_is_refused_and_the_fallback_is_used(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="common.runtime")
+    store = ArtifactStore(tmp_path)
+    store.save("M2_SERVICE_TIME/v1/model.bin", b"original")
+    (tmp_path / "M2_SERVICE_TIME/v1/model.bin").write_bytes(b"tampered")
+    _fake_db(monkeypatch, [_row(7)])
+
+    result = resolve_champion(NO_DB, ModelKey.M2_SERVICE_TIME, store)
+
+    assert result == NoChampion(ModelKey.M2_SERVICE_TIME, FallbackReason.HASH_MISMATCH, 7)
+    [event] = [e for e in _events(caplog) if e["event"] == "model_champion_fallback"]
+    assert (event["reason"], event["model_version_id"], event["level"]) == (
+        "HASH_MISMATCH",
+        7,
+        logging.ERROR,
+    )
+
+
+def test_a_missing_artefact_or_hash_falls_back(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    store = ArtifactStore(tmp_path)
+    _fake_db(monkeypatch, [_row(7)])
+    missing = resolve_champion(NO_DB, ModelKey.M2_SERVICE_TIME, store)
+    assert isinstance(missing, NoChampion)
+    assert missing.reason is FallbackReason.ARTIFACT_MISSING
+
+    store.save("M2_SERVICE_TIME/v1/model.bin", b"x")
+    (tmp_path / "M2_SERVICE_TIME/v1/model.bin.sha256").unlink()
+    no_hash = resolve_champion(NO_DB, ModelKey.M2_SERVICE_TIME, store)
+    assert isinstance(no_hash, NoChampion)
+    assert no_hash.reason is FallbackReason.HASH_MISSING
+
+
+def test_an_unsafe_artifact_path_falls_back(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    row = {**_row(7), "artifact_path": "../outside/model.bin"}
+    _fake_db(monkeypatch, [row])
+    result = resolve_champion(NO_DB, ModelKey.M2_SERVICE_TIME, ArtifactStore(tmp_path))
+    assert result == NoChampion(ModelKey.M2_SERVICE_TIME, FallbackReason.UNSAFE_PATH, 7)
+
+
+def test_two_champions_fall_back_instead_of_crashing_the_worker(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _fake_db(monkeypatch, [_row(7), _row(8, 2)])
+    result = resolve_champion(NO_DB, ModelKey.M2_SERVICE_TIME, ArtifactStore(tmp_path))
+    assert result == NoChampion(ModelKey.M2_SERVICE_TIME, FallbackReason.MULTIPLE_CHAMPIONS, None)
+
+
+def test_a_sound_champion_is_resolved(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    store = ArtifactStore(tmp_path)
+    digest = store.save("M2_SERVICE_TIME/v1/model.bin", b"weights")
+    _fake_db(monkeypatch, [_row(7)])
+
+    result = resolve_champion(NO_DB, ModelKey.M2_SERVICE_TIME, store)
+
+    assert isinstance(result, LoadedModel)
+    assert (result.version.id, result.artifact, result.sha256) == (7, b"weights", digest)
+
+
+def test_artifact_errors_carry_their_reason(tmp_path: Path) -> None:
+    store = ArtifactStore(tmp_path)
+    with pytest.raises(ArtifactError) as missing:
+        store.load("M2_SERVICE_TIME/v1/model.bin")
+    assert missing.value.reason is FallbackReason.ARTIFACT_MISSING
+    with pytest.raises(ArtifactError) as unsafe:
+        store.load("/etc/passwd")
+    assert unsafe.value.reason is FallbackReason.UNSAFE_PATH
+
+
+def test_saving_the_same_bytes_again_is_accepted_without_rewriting(tmp_path: Path) -> None:
+    # A register whose commit failed leaves the file behind; the retry writes the same bytes.
+    store = ArtifactStore(tmp_path)
+    first = store.save("M2_SERVICE_TIME/v1/model.bin", b"weights")
+    target = tmp_path / "M2_SERVICE_TIME/v1/model.bin"
+    before = target.stat().st_mtime_ns
+
+    assert store.save("M2_SERVICE_TIME/v1/model.bin", b"weights") == first
+    assert target.stat().st_mtime_ns == before
+    with pytest.raises(ArtifactError, match="already exists"):
+        store.save("M2_SERVICE_TIME/v1/model.bin", b"other weights")
+
+
+def test_an_unreadable_artefact_falls_back(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    store = ArtifactStore(tmp_path)
+    store.save("M2_SERVICE_TIME/v1/model.bin", b"weights")
+    _fake_db(monkeypatch, [_row(7)])
+
+    def denied(_self: Path) -> bytes:
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(Path, "read_bytes", denied)
+    result = resolve_champion(NO_DB, ModelKey.M2_SERVICE_TIME, store)
+    assert result == NoChampion(ModelKey.M2_SERVICE_TIME, FallbackReason.ARTIFACT_UNREADABLE, 7)
+
+
+def test_a_corrupt_hash_file_falls_back(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    store = ArtifactStore(tmp_path)
+    store.save("M2_SERVICE_TIME/v1/model.bin", b"weights")
+    (tmp_path / "M2_SERVICE_TIME/v1/model.bin.sha256").write_bytes("é".encode())
+    _fake_db(monkeypatch, [_row(7)])
+
+    result = resolve_champion(NO_DB, ModelKey.M2_SERVICE_TIME, store)
+    assert result == NoChampion(ModelKey.M2_SERVICE_TIME, FallbackReason.HASH_MISMATCH, 7)
+
+
+def test_an_unreadable_hash_file_falls_back(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    store = ArtifactStore(tmp_path)
+    store.save("M2_SERVICE_TIME/v1/model.bin", b"weights")
+    _fake_db(monkeypatch, [_row(7)])
+
+    def denied(_self: Path, *_args: object, **_kwargs: object) -> str:
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(Path, "read_text", denied)
+    result = resolve_champion(NO_DB, ModelKey.M2_SERVICE_TIME, store)
+    assert result == NoChampion(ModelKey.M2_SERVICE_TIME, FallbackReason.ARTIFACT_UNREADABLE, 7)
+
+
+def test_saving_over_a_file_with_a_corrupt_hash_is_refused(tmp_path: Path) -> None:
+    store = ArtifactStore(tmp_path)
+    store.save("M2_SERVICE_TIME/v1/model.bin", b"weights")
+    (tmp_path / "M2_SERVICE_TIME/v1/model.bin.sha256").write_bytes("é".encode())
+    with pytest.raises(ArtifactError, match="already exists"):
+        store.save("M2_SERVICE_TIME/v1/model.bin", b"weights")
