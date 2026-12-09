@@ -1,5 +1,6 @@
 """Seed rows and recorded provider answers for the Part 1 A1–A3 integration tests (AI-040 on)."""
 
+import itertools
 import urllib.error
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -27,6 +28,7 @@ PART1_ENV_TABLES: Final = (
 )
 
 HttpGet = Callable[[str, Mapping[str, str]], bytes]
+_VESSELS: Final = itertools.count(1)  # one vessel per seeded request (SYNTHETIC ids)
 
 
 def clear(root: pymysql.connections.Connection[Any]) -> None:
@@ -76,7 +78,17 @@ def seed_request(root: pymysql.connections.Connection[Any]) -> int:
     with root.cursor() as cursor:
         cursor.execute("SET FOREIGN_KEY_CHECKS = 0")
     try:
-        return seed_row(root, "berthing_requests")
+        return seed_row(
+            root,
+            "berthing_requests",
+            vessel_id=next(_VESSELS),
+            arrival_draft=10,
+            block_coefficient=0.7,
+            gross_tonnage=30000,
+            deadweight_tonnes=40000,
+            source="MANUAL",
+            submitted_by=1,
+        )
     finally:
         with root.cursor() as cursor:
             cursor.execute("SET FOREIGN_KEY_CHECKS = 1")
@@ -109,3 +121,32 @@ def recorded_stormglass(asked: list[str] | None = None) -> HttpGet:
 
 def unreachable(url: str, headers: Mapping[str, str]) -> bytes:
     raise urllib.error.URLError("provider unreachable (test)")
+
+
+def seed_forecast_run(
+    root: pymysql.connections.Connection[Any],
+    *,
+    pulled_at: str,
+    horizon_start: str | None,
+    horizon_end: str | None,
+    pull_type: str = "SCHEDULED",
+    status: str = "SUCCESS",
+    berthing_request_id: int | None = None,
+) -> int:
+    """A stored run as an earlier pull left it (times are UTC 'YYYY-MM-DD HH:MM:SS')."""
+    return seed_row(
+        root,
+        "forecast_runs",
+        source="OPEN_METEO",
+        pull_type=pull_type,
+        provider_rank="PRIMARY" if status == "SUCCESS" else None,
+        data_stale=0,
+        berthing_request_id=berthing_request_id,
+        status=status,
+        pulled_at=pulled_at,
+        horizon_start=horizon_start,
+        horizon_end=horizon_end,
+        wind_speed_unit="KM_PER_HOUR",
+        current_speed_unit="KM_PER_HOUR",
+        visibility_unit="METRES",
+    )

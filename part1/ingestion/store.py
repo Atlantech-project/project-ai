@@ -111,7 +111,7 @@ def write_failed(
     )
 
 
-def _stored(row: sa.RowMapping) -> StoredRun:
+def stored_run(row: sa.RowMapping) -> StoredRun:
     return StoredRun(
         id=int(row["id"]),
         source=row["source"],
@@ -143,7 +143,7 @@ def latest_scheduled_success(connection: Connection) -> StoredRun | None:
         .mappings()
         .first()
     )
-    return None if row is None else _stored(row)
+    return None if row is None else stored_run(row)
 
 
 def latest_scheduled_attempt(connection: Connection) -> datetime | None:
