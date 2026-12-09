@@ -31,6 +31,9 @@ from tests.support.services import ServiceSettings
 pytestmark = pytest.mark.integration
 
 SCHEMAS: Final = Path(__file__).resolve().parents[2] / "docs" / "ref" / "ai-payloads"
+SEED_SPEC: Final = (
+    Path(__file__).resolve().parents[2] / "docs" / "drafts" / "ai-payloads" / "seed-spec.json"
+)
 TERMINAL: Final = 7
 H0: Final = datetime(2026, 11, 10, 8, 0, tzinfo=UTC)  # 10:00 in Cairo
 WINDOW: Final = (H0, H0 + timedelta(hours=6))
@@ -129,6 +132,15 @@ class Port:
             ("RESOURCE_COST", "Resource cost"),
         ):
             seed_row(root, "objective_terms", code=code, name=name)
+        # The six INT-Q4 templates (PortHub PR #97), read from the seed, never retyped.
+        for row in json.loads(SEED_SPEC.read_text(encoding="utf-8"))["rationale_templates"]:
+            seed_row(
+                root,
+                "rationale_templates",
+                code=row["code"],
+                version=row["version"],
+                template_text=row["template_text"],
+            )
         self.container = seed_row(root, "vessel_types", code="CONTAINER")
         seed_row(
             root,
@@ -377,6 +389,21 @@ class Port:
             cursor.execute(query, args)
             return tuple(cursor.fetchall())
 
+    def rationale_links(self, recommendation: int | None = None) -> list[tuple[int, str, Any]]:
+        """(rank, template code, rationale_params) of every option, of one recommendation or all;
+        a NULL `rationale_template_id` or `rationale_params` comes back as None."""
+        rows = self.fetch(
+            "SELECT o.recommendation_id, o.option_rank, t.code, o.rationale_params "
+            "FROM recommendation_options o "
+            "LEFT JOIN rationale_templates t ON t.id = o.rationale_template_id "
+            "ORDER BY o.recommendation_id, o.option_rank"
+        )
+        return [
+            (rank, code, None if p is None else json.loads(p))
+            for rec, rank, code, p in rows
+            if recommendation is None or rec == recommendation
+        ]
+
     def run_row(self, run_id: int) -> tuple[str, dict[str, Any]]:
         [(status, detail)] = self.fetch(
             "SELECT status, result_detail FROM solver_runs WHERE id = %s", run_id
@@ -452,6 +479,30 @@ def test_new_request_writes_the_first_recommendation_with_its_rows(port: Port) -
     assert port.fetch(
         "SELECT COUNT(*) FROM recommendation_rationale_factors WHERE option_id = %s", first[0]
     ) == ((2,),)
+
+
+def test_every_option_gets_its_seeded_template_and_params(port: Port) -> None:
+    """AI-057 with the six INT-Q4 rows seeded: `rationale_template_id` and `rationale_params` are
+    non-NULL on every option the run writes (AI-058 path)."""
+    request = port.request()
+    run = port.run()
+    port.send(run, [entry("NEW_REQUEST", request)])
+
+    assert port.completions()[0]["outcome"] == "SOLVED"
+    assert port.fetch(
+        "SELECT COUNT(*) FROM recommendation_options "
+        "WHERE rationale_template_id IS NULL OR rationale_params IS NULL"
+    ) == ((0,),)
+    links = port.rationale_links()
+    starts = port.fetch("SELECT planned_start FROM recommendation_options ORDER BY option_rank")
+    assert links and len(links) == len(starts)
+    for (rank, code, params), (start,) in zip(links, starts, strict=True):
+        assert params is not None and params["vessel"].startswith("SYNTHETIC VESSEL")
+        if rank == 1:
+            waited = (start.replace(tzinfo=UTC) - WINDOW[0]) // timedelta(minutes=1)
+            assert code == ("BERTH_BEST_NO_WAIT" if waited == 0 else "BERTH_BEST_WAIT")
+        else:
+            assert code in ("BERTH_ALT_WAIT", "BERTH_ALT_RESOURCES")
 
 
 # --- MANUAL and RESOURCE_CHANGE: written without a current version, refused with one ---------
@@ -558,6 +609,9 @@ def test_replan_writes_a_delay_replan_proposal_keeping_started_components(port: 
             )
         }
         assert port.tugs[2] in tugs  # the started tug stays; the others may change
+    links = port.rationale_links(proposal[0])
+    assert links and {code for _, code, _ in links} == {"BERTH_REPLAN"}
+    assert all(params is not None and "window_end" in params for _, _, params in links)
 
 
 def test_replan_naming_another_plan_fails_and_writes_nothing(port: Port) -> None:
@@ -641,6 +695,10 @@ def test_a_solver_timeout_writes_a_fifo_plan(port: Port, monkeypatch: pytest.Mon
     assert status == "ERROR" and detail["failure_reason"]["error_category"] == "TIMEOUT"
     assert port.fetch("SELECT source FROM recommendations") == (("FIFO",),)
     assert port.fetch("SELECT objective_score FROM recommendation_options") == ((None,),)
+    [(_, code, params)] = port.rationale_links()
+    assert code == "BERTH_FIFO" and params is not None and set(params) == {"vessel", "berth", "etb"}
+    # R11 (a) Option 1: a FIFO option has no factor row.
+    assert port.fetch("SELECT COUNT(*) FROM recommendation_rationale_factors") == ((0,),)
 
 
 def test_a_write_failure_rolls_everything_back_after_the_retry(

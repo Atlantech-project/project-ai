@@ -207,6 +207,7 @@ Everything below is a recommendation. Nothing here is approved or implemented as
 
 ### R11 (a) · FIFO factors (updates R11)
 
+- **Decided 2026-12-09: Option 1 approved** by Rashwan (AI Team Lead): "R11 (a): Option 1 approved. A FIFO option gets no factor row; criterion 1 reads \"every AI option\"; a FIFO option is explained by its template BERTH_FIFO and recommendations.source = FIFO." Recorded in the AI-057 task decision (item 3) and as a scope exception in `docs/tasks/status/AI-057.md`. No code change: `fifo_factors` already returns none.
 - **Question:** AI-057 criterion "Every option has ≥ 1 factor". A FIFO option (AI-056: plan by arrival order after a solver timeout or defect) has no objective terms and no binding constraint.
 - **Recommended:** **Option 1: no factor row for FIFO options, recorded as a scope exception to criterion 1** ("every option" read as every AI option). FIFO options are still explained, by their template (INT-Q4: a FIFO template naming the fallback) and `recommendations.source = FIFO`.
 - **Why:**
@@ -268,7 +269,7 @@ These are technical proposals, so the AI Team has something concrete to approve,
 | R1, R2, R3, R4, R6, R7, R8 | Unchanged (see the handoff table above) |
 | R9 | Open; proposals written above |
 | R10 | Recorded (DEC-17) |
-| R11 | Slice built (AI-057, `feature/AI-057-rationale-factors`); (a) recommended above; (b) and (c) wait for INT-Q4 |
+| R11 | Slice built (AI-057, `feature/AI-057-rationale-factors`); (a) **decided 2026-12-09: Option 1**; (b) and (c) delivered by INT-Q4 (PortHub PR #97, 2026-12-09) and built on `feature/AI-057-int-q4-templates` |
 | R12 | Approved and merged (PR #61) |
 | R13 | New, open: needs the Backend Team and the Leads Council |
 
@@ -340,7 +341,7 @@ Recommendations only; nothing is approved and no formula is used in code. The ha
 |---|---|---|
 | R15 | Meaning of "15 concurrent pipelines" / "≥ 5 parallel solves" under CT-10's one-solve rule (recommended: one joint solve of 15 requests, plus a 5-process capacity run) | AI-061 |
 | R16 | Cost (recommended (c) then (a)) and re-handling (after CT-11 v1.2 / AI-066) | AI-062 DONE |
-| R11 (a) | No factor rows for FIFO options (recommended) | AI-057 criterion 1 |
+| R11 (a) | No factor rows for FIFO options: **decided 2026-12-09, Option 1** | AI-057 criterion 1 (scope exception) |
 | R9 | `OVERRIDE_RATE`, `WAIT_TIME`, TR-11 definitions (proposals written) | AI-071 |
 | R3 | AI-045 on labelled synthetic data, once a squat-coefficient source exists | AI-045 → AI-055 DONE |
 | R4 | DEC-07 Option 1 (and DEC-24 values) | AI-007 → AI-046 to AI-048 → AI-080, AI-093 |

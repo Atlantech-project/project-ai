@@ -1,5 +1,5 @@
 {
-  "spec_version": "1.0",
+  "spec_version": "1.1",
   "constraint_types": [
     { "code": "MAX_WIND_KN", "category": "ENVIRONMENTAL", "unit": "KNOTS", "comparator": "MAX_ALLOWED", "is_hard_safety_limit": true, "description": "Maximum sustained wind for entry" },
     { "code": "MIN_UKC_M", "category": "UKC", "unit": "METRES", "comparator": "MIN_REQUIRED", "is_hard_safety_limit": true, "description": "Minimum under-keel clearance" },
@@ -10,7 +10,38 @@
     { "code": "WAITING_TIME", "name": "Vessel waiting time" },
     { "code": "RESOURCE_COST", "name": "Resource cost" }
   ],
-  "rationale_templates": [],
+  "rationale_templates": [
+    {
+      "code": "BERTH_BEST_NO_WAIT",
+      "version": 1,
+      "template_text": "Best option: {vessel} berths at {berth} at {etb} at the start of its entry window with no waiting."
+    },
+    {
+      "code": "BERTH_BEST_WAIT",
+      "version": 1,
+      "template_text": "Best option: {vessel} berths at {berth} at {etb}, offering the shortest available waiting time ({waiting_minutes} min after its entry window opens)."
+    },
+    {
+      "code": "BERTH_ALT_WAIT",
+      "version": 1,
+      "template_text": "Alternative: {vessel} berths at {berth} at {etb}, waiting {waiting_minutes} min after its entry window opens."
+    },
+    {
+      "code": "BERTH_ALT_RESOURCES",
+      "version": 1,
+      "template_text": "Alternative: {vessel} berths at {berth} at {etb} using {tug_count} tug(s), with {waiting_minutes} min of waiting after its entry window opens."
+    },
+    {
+      "code": "BERTH_FIFO",
+      "version": 1,
+      "template_text": "Suboptimal arrival-order fallback used because the optimiser timed out: {vessel} at {berth} at {etb}, requiring manual review before confirming."
+    },
+    {
+      "code": "BERTH_REPLAN",
+      "version": 1,
+      "template_text": "Re-planned: {vessel} now berths at {berth} at {etb} within its entry window ({window_start} to {window_end})."
+    }
+  ],
   "ml_models": [
     { "model_key": "M2_SERVICE_TIME", "algorithm_family": "GRADIENT_BOOSTING", "description": "Berth service time (P50 / P90)" },
     { "model_key": "M3_DEMAND_FORECAST", "algorithm_family": "GRADIENT_BOOSTING", "description": "Arrivals per demand slot (Phase 2)" },

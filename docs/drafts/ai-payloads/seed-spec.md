@@ -1,11 +1,11 @@
-# AI seed specification (CT-18) · draft 1.0
+# AI seed specification (CT-18) · 1.1
 
 > **Draft, not yet published.** This is the AI Team's draft of `seed-spec.json` (task AI-009). The CT-18 delivery is the file published to PortHub as `contracts/ai/seed-spec.json`; that publication is a follow-up owned by the AI Team (CT-18 owner) and reviewed by the Backend Team. Until then the Backend seeders must not read this local copy. It sits in `docs/drafts/` because `docs/ref/` holds only copies of published files; the file is mirrored into `docs/ref/ai-payloads/` once published.
 
 | | |
 | --- | --- |
 | Contract | CT-18 · AI seed data and `port_settings` keys (Approved v1.0) |
-| File | `seed-spec.json`, `spec_version` `1.0` |
+| File | `seed-spec.json`, `spec_version` `1.1` (PortHub `contracts/ai/seed-spec.json` at `08d53c5`, PR #97, copied byte for byte on 2026-12-09); Arabic display texts in `rationale-templates-ar.json` (same source) |
 | Task | AI-009, partial delivery under a scope exception accepted by the user on 2026-11-01 (prerequisite AI-005 not done) |
 | Reviewers | Backend Team · AI Team (CT-18) |
 
@@ -40,6 +40,21 @@ B2's LOA, draft and terminal checks use the closed STRUCTURAL code lists of CT-1
 | `M3_DEMAND_FORECAST` | GRADIENT_BOOSTING | Arrivals per demand slot (Phase 2) | AI Architecture §9.4, §10 (LightGBM regressor, target arrivals per slot); family as CT-18 gives M2 | Description written from §10; please confirm |
 | `M4_DELAY_RISK` | GRADIENT_BOOSTING | Probability of a significant delay deviation (Phase 2) | AI Architecture §9.4, §10 (LightGBM classifier, label a significant `DELAY` deviation); family as CT-18 gives M2 | Description written from §10; please confirm |
 
+### `rationale_templates` (spec 1.1)
+
+Six English rows, all version 1, delivered by INT-Q4 in PortHub PR #97 (author Ma7moudWageeh, merged 2026-12-09, merge `08d53c5`; "Reviewed and approved as domain reviewer: Mahmoud Wageh, 2026-12-09"). The texts are in `seed-spec.json` and are not repeated here. Placeholders used: `vessel`, `berth`, `etb`, `waiting_minutes`, `tug_count`, `window_start`, `window_end` only.
+
+| Code | Selected when (INT-Q4 rule, in this order) |
+| --- | --- |
+| `BERTH_FIFO` | 1. `recommendations.source` = FIFO |
+| `BERTH_REPLAN` | 2. `recommendations.purpose` = DELAY_REPLAN |
+| `BERTH_BEST_NO_WAIT` | 3. source AI, rank 1, `waiting_minutes` = 0 |
+| `BERTH_BEST_WAIT` | 4. source AI, rank 1, `waiting_minutes` > 0 |
+| `BERTH_ALT_RESOURCES` | 5. source AI, rank > 1, the option differs in resource/tug allocation (AI-057 reads this as a different `tug_count` from the rank 1 option: Proposed, see the AI-057 task decision) |
+| `BERTH_ALT_WAIT` | 6. source AI, rank > 1, otherwise |
+
+**Language:** English is canonical in the seed. The Arabic text per (code, version) is in `rationale-templates-ar.json`, with the same placeholders; the Backend/Frontend render it for Arabic display.
+
 ### `port_settings`
 
 `value_type`, `value`, `min` and `max` are exactly as in CT-18 §4. CT-18 gives a description only for `solver_time_limit_seconds`; the other eight descriptions are short restatements of the text that defines each key. **All eight are flagged for the Backend reviewer.**
@@ -70,7 +85,7 @@ B2's LOA, draft and terminal checks use the closed STRUCTURAL code lists of CT-1
 | Delay-risk templates and factors | `rationale_templates` | DEC-21 (Open) | AI Team |
 | Financial-impact ranking content | `rationale_templates` · `objective_terms` | DEC-22 (Open) | AI Team |
 | Service-time / moves templates and factors | `rationale_templates` | DEC-28 (Open) | AI Team |
-| All templates | `rationale_templates` | The four decisions above; domain review (AI-009 criterion 3); whether rationale is bilingual (open) | AI Team · domain reviewer |
+| Templates beyond the six berth rows of 1.1 | `rationale_templates` | The four decisions above (the berth set, language and selection rule were delivered in 1.1 by INT-Q4) | AI Team · domain reviewer |
 | `FORECAST_BIAS_CORRECTION` | `ml_models` | C4 method undecided ("regression or quantile mapping", AI Architecture §9.1) and data-gated (§9.5) | AI Team |
 | CHAMPION rows, `artifact_path` | `ml_model_versions` | No model has a CHAMPION at go-live (AI Architecture §9.5: ML data-gated in the MVP; CT-18 §2: no row then) | AI Team (AI-070) |
 | `weather_pull_hours` | `port_settings` | CT-18 §4 / §7 ⟨AI⟩ value, min and max. Proposed 2026-12-09: 6 (min 1, max 24), in the CT-18 Proposed v1.4 row (DEC-26 follow-up; A1, AI Architecture §7.1 "every 6 h"); AI-040 reads it per tick. AI-approved 2026-12-09, awaiting Backend (CT-18). Not in `seed-spec.json` until CT-18 is Approved | AI Team; Backend Team reviews |
@@ -83,11 +98,11 @@ B2's LOA, draft and terminal checks use the closed STRUCTURAL code lists of CT-1
 
 ## AI-009 acceptance criteria
 
-| Criterion | State at 1.0 |
+| Criterion | State at 1.1 |
 | --- | --- |
 | Every constraint factor used by A4, A5, B2 has a constraint_type code | Open: gust, visibility, tide/surge blocked |
 | Every objective term used by B5 has a code | Met for DEC-23; reopens only if DEC-22 adds a term |
-| Templates reviewed by a domain reviewer | Open: templates blocked |
+| Templates reviewed by a domain reviewer | Met for the six berth templates of 1.1: "Reviewed and approved as domain reviewer: Mahmoud Wageh, 2026-12-09" (PortHub PR #97) |
 | ml_model rows defined for the four documented keys | Open: `FORECAST_BIAS_CORRECTION` blocked (C4 method undecided, data-gated) |
 
 ## Follow-ups

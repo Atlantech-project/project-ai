@@ -13,6 +13,16 @@ from part2.rationale.build import (
     objective_factors,
     option_params,
 )
+from part2.rationale.selection import (
+    BERTH_ALT_RESOURCES,
+    BERTH_ALT_WAIT,
+    BERTH_BEST_NO_WAIT,
+    BERTH_BEST_WAIT,
+    BERTH_FIFO,
+    BERTH_REPLAN,
+    BERTH_TEMPLATE_CODES,
+    berth_template_selector,
+)
 from part2.rationale.templates import (
     EMPTY_CATALOG,
     PLACEHOLDERS,
@@ -24,6 +34,13 @@ from part2.rationale.templates import (
 )
 
 __all__ = [
+    "BERTH_ALT_RESOURCES",
+    "BERTH_ALT_WAIT",
+    "BERTH_BEST_NO_WAIT",
+    "BERTH_BEST_WAIT",
+    "BERTH_FIFO",
+    "BERTH_REPLAN",
+    "BERTH_TEMPLATE_CODES",
     "EMPTY_CATALOG",
     "OPTION_PLACEHOLDERS",
     "PLACEHOLDERS",
@@ -35,6 +52,7 @@ __all__ = [
     "TemplateCatalog",
     "TemplateError",
     "TemplateSelector",
+    "berth_template_selector",
     "build_rationales",
     "fifo_factors",
     "no_template",

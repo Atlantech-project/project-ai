@@ -6,11 +6,12 @@ AI-058 resolves the codes to `objective_terms` / `constraint_types` ids and writ
 - **AI options:** one `OBJECTIVE_TERM` factor per term the solve scored (DEC-23: `WAITING_TIME`,
   `RESOURCE_COST`). `factor_value` is the term's share of `objective_score`: normalised value ×
   weight × 1000 (CT-18 §5), 4 decimals. Largest share first.
-- **FIFO options:** no rule says which factors explain a plan made by arrival order (R11 (a)).
-  `fifo_factors` returns none and stays separate, so the rule can be added there alone.
-- **Template:** which code goes with which option is not defined yet (no templates, INT-Q4). The
-  caller passes a `TemplateSelector`; the default selects none, so the link and the parameters
-  stay NULL.
+- **FIFO options:** no factor row (R11 (a) Option 1, decided 2026-12-09: a scope exception to
+  "every option has ≥ 1 factor"); the option is explained by its `BERTH_FIFO` template and
+  `recommendations.source = FIFO`. `fifo_factors` stays separate.
+- **Template:** the caller passes a `TemplateSelector`. The PART2_SOLVE job passes the INT-Q4
+  selector (`part2.rationale.selection`); `no_template`, the default, selects none, so the link
+  and the parameters stay NULL (used by callers that build rows without templates).
 - **Isolation:** every value comes from the option's own request, berth and confirmed window.
   Nothing from another request, terminal, manifest, stowage, yard or cost is read.
 """
@@ -73,7 +74,7 @@ class OptionRationale:
     request_id: int
     rank: int
     factors: tuple[Factor, ...]
-    template: RationaleTemplate | None  # `rationale_template_id`; None until INT-Q4
+    template: RationaleTemplate | None  # `rationale_template_id`; None when none is selected
     params: dict[str, object] | None  # `rationale_params`; None exactly when `template` is
 
     @property
@@ -86,7 +87,7 @@ TemplateSelector = Callable[[str, RequestOutcome, PlannedOption], str | None]
 
 
 def no_template(_source: str, _request: RequestOutcome, _option: PlannedOption) -> str | None:
-    """The selector until templates and their selection rule exist (INT-Q4)."""
+    """A selector that selects no template (link and parameters NULL)."""
     return None
 
 
@@ -104,7 +105,7 @@ def objective_factors(terms: tuple[TermValue, ...]) -> tuple[Factor, ...]:
 
 
 def fifo_factors(_option: PlannedOption) -> tuple[Factor, ...]:
-    """Factors of a FIFO option: none until R11 (a) is decided. Kept apart from AI options."""
+    """Factors of a FIFO option: none (R11 (a) Option 1). Kept apart from AI options."""
     return ()
 
 

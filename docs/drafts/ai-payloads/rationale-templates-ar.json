@@ -1,0 +1,37 @@
+{
+  "spec_version": "1.1",
+  "locale": "ar",
+  "source": "contracts/ai/seed-spec.json",
+  "rationale_templates": [
+    {
+      "code": "BERTH_BEST_NO_WAIT",
+      "version": 1,
+      "template_text": "أفضل خيار: تتراكى السفينة {vessel} على الرصيف {berth} في {etb} مع بداية نافذة الدخول دون أي انتظار."
+    },
+    {
+      "code": "BERTH_BEST_WAIT",
+      "version": 1,
+      "template_text": "أفضل خيار: تتراكى السفينة {vessel} على الرصيف {berth} في {etb} بأقل مدة انتظار متاحة ({waiting_minutes} دقيقة بعد فتح نافذة الدخول)."
+    },
+    {
+      "code": "BERTH_ALT_WAIT",
+      "version": 1,
+      "template_text": "خيار بديل: تتراكى السفينة {vessel} على الرصيف {berth} في {etb} بمدة انتظار {waiting_minutes} دقيقة بعد فتح نافذة الدخول."
+    },
+    {
+      "code": "BERTH_ALT_RESOURCES",
+      "version": 1,
+      "template_text": "خيار بديل: تتراكى السفينة {vessel} على الرصيف {berth} في {etb} باستخدام {tug_count} قاطرة، مع انتظار {waiting_minutes} دقيقة بعد فتح نافذة الدخول."
+    },
+    {
+      "code": "BERTH_FIFO",
+      "version": 1,
+      "template_text": "خطة احتياطية غير مثلى بترتيب الوصول لتجاوز المحرك المهلة الزمنية: السفينة {vessel} على الرصيف {berth} في {etb}، وتلزم مراجعتها يدويا قبل الاعتماد."
+    },
+    {
+      "code": "BERTH_REPLAN",
+      "version": 1,
+      "template_text": "إعادة تخطيط: تتراكى السفينة {vessel} الآن على الرصيف {berth} في {etb} ضمن نافذة الدخول المعتمدة ({window_start} إلى {window_end})."
+    }
+  ]
+}
