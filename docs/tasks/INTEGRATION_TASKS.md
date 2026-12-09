@@ -110,3 +110,10 @@ DEC-30 TR-01 / TR-02 are AI Team values (R8), not an external request.
 |---|---|---|
 | INT-B2 | Open (Backend Team, CT-11 owner) | The AI Team side is done: the user approved the AI-065 mapping, which confirms the CT-11 v1.2 names marked "to confirm with the AI Team" (`no_rehandle_count`, `NO_SLOT_OF_LENGTH`, `STACK_HEIGHT_REACHED`, the five `departure_source` values). CT-11 stays Proposed v1.2 until the Backend Team approves it |
 | INT-B3 | Open (Backend Team) | Unchanged: DEC-29 G-01, G-02, G-04, G-06 are AI-066 dependencies, not AI-065 blockers |
+
+## Update 2026-12-09 (AI-070 registry completion)
+
+| ID | State now | What changed |
+|---|---|---|
+| INT-B6 | Open (Backend Team, DEC-08 owner) | Now a CT-17 Proposed change row (2026-12-09, AI-070): `w_part3` INSERT on `ml_model_versions` and UPDATE (`status`, `deployed_at`, `retired_at`). `register_version` and `promote` are built and tested on the test database's admin account; MySQL refuses `w_part3` (error 1142, tested). Open point for the Backend: DEC-08 says the Backend retires old rows, so it may prefer to run promotion itself, and then `w_part3` needs INSERT only (AI-070 task decision item 6b). `retraining_runs` stays with AI-104 |
+| INT-B7 | Open (Backend Team, optional) | Now a CT-17 Proposed change row (2026-12-09, AI-070): `artifact_sha256 CHAR(64) NULL` on `ml_model_versions`. Until then the `.sha256` sidecar is verified on every load |
