@@ -970,6 +970,7 @@ FastAPI is cancelled (DEC-10), so validation is an async job. A result with viol
 | Reviewers | Backend Team · AI Team |
 | Output | `contracts/ai/c06-completion.schema.json` |
 | Status | Approved v1.1 · 2026-10-27 (plural table names, CT-17) · v1.0 2026-10-27 (DEC-01 · DEC-19) |
+| Proposed change | 2026-12-09 · DEC-07 · v1.2 (minor; wording only, no shape change) · in the C-06 fields table, PART1_RUN row, replace "(and with `NO_FEASIBLE_WINDOW` if DEC-07 = Option 1)" with "and with `NO_FEASIBLE_WINDOW` (DEC-07)"; `entry_window_proposal_id` is then null only with `ENV_DATA_UNAVAILABLE` and `FAILED` · Reason: DEC-07 is Closed, Option 1 (approved by the AI Team (Rashwan), 2026-12-09), so the conditional is resolved; this approved contract changes only with both sides' agreement · Evidence: DEC-07 Decision row · Impact: `contracts/ai/c06-completion.schema.json` already allows an integer with `NO_FEASIBLE_WINDOW` (not required; tightening it is a separate schema change), AI-048, Backend result handling (P4-J1) · Awaiting: Backend Team (owner, delivery and handling), AI Team (reviewer) |
 
 **Delivery (worker side):**
 
@@ -1127,6 +1128,7 @@ FastAPI is cancelled (DEC-10):
 | Reviewers | AI Team |
 | Output | Migrations in `project-backend` · generated `contracts/db/schema.sql` · `contracts/db/table-names.md` |
 | Status | Approved v1.0 · 2026-10-27 |
+| Proposed change | 2026-12-09 · DEC-07 · v1.1 (minor) · in §7, change the condition cell of the `part1_runs.entry_window_proposal_id` row from "Only if DEC-07 closes with Option 1" to "Required: DEC-07 Closed, Option 1" · Reason: DEC-07 is Closed, Option 1 (approved by the AI Team (Rashwan), 2026-12-09); the Backend owns the migrations and this row is its batch · Evidence: DEC-07 Decision row · Impact: first migration batch (comment only, no schema change), AI-048 · Awaiting: Backend Team (owner), AI Team (reviewer) |
 
 **1. Source of truth.** Until the first migration: `PortSync.sql` (DB Edit Sheet applied) + `PortSync_base_ddl_fixes.sql` + Report A + Report B + FCM SQL changes + the additions in point 7. From the first migration PR: the Laravel migrations in `project-backend`. `contracts/db/schema.sql` is always generated; nobody edits it by hand (a mismatch found by the AI Team is raised as `ai-request`).
 
@@ -1189,7 +1191,7 @@ Workers treat an unknown ENUM value they read as a warning and skip the row; the
 | Reviewers | Backend Team · AI Team (codes it depends on) |
 | Output | `contracts/ai/seed-spec.json` · `contracts/db/reference-seed.json` |
 | Status | Approved v1.1 · 2026-11-04 (DEC-59; AI Team approval reported by Marwan) · Approved v1.0 · 2026-10-27 (DEC-12 · DEC-23). Values marked ⟨AI⟩ arrive with the `seed-spec.json` PR |
-| Proposed change | 2026-12-06 · DEC-24 · **Proposed v1.2** (minor change; the current approved version in this file is v1.1) · in §4, set the values and bounds of the four Part 1 keys: `part1_assessment_horizon_hours` = 72 (min 24, max 168); `part1_time_step_minutes` = 30 (min 10, max 60); `part1_min_window_minutes` = 60 (min 30, max 240, a multiple of the time step); `demand_slot_minutes` = 60 (min 30, max 240) · Reason: §4 lists these four keys with the value marked ⟨AI⟩ and no bounds; DEC-24 is Closed (2026-12-06, approved by the AI Team (Rashwan)) · Evidence: DEC-24 Decision row · Impact: `contracts/ai/seed-spec.json` (next AI-009 delivery), Backend seeder and the save-time min/max checks, AI-047, AI-048 · Awaiting: Backend Team (reviewer) |
+| Proposed change | 2026-12-06 · DEC-24 · **Proposed v1.4** (minor change; PortHub CT-18 is Approved v1.3; this copy is synced by the DEC-64 follow-up) · in §4, set the values and bounds of the four Part 1 keys: `part1_assessment_horizon_hours` = 72 (min 24, max 168); `part1_time_step_minutes` = 30 (min 10, max 60); `part1_min_window_minutes` = 60 (min 30, max 240, a multiple of the time step); `demand_slot_minutes` = 60 (min 30, max 240); and, from DEC-26, `weather_pull_hours` = 6 (min 1, max 24) · Reason: §4 lists these four keys with the value marked ⟨AI⟩ and no bounds; DEC-24 and DEC-26 are Closed (2026-12-06, approved by the AI Team (Rashwan)); §4 lists `weather_pull_hours` with the value and bounds marked ⟨AI⟩ · Evidence: DEC-24 Decision row, DEC-26 follow-up 3 · Impact: `contracts/ai/seed-spec.json` (next AI-009 delivery), Backend seeder and the save-time min/max checks, AI-047, AI-048 · Awaiting: Backend Team (reviewer) |
 
 **1. Scope.**
 
@@ -1299,6 +1301,7 @@ Mocks write contract-shaped rows and send C-06. A vessel-name tag wins over the 
 | Owner | Backend Team |
 | Reviewers | Frontend Team |
 | Status | Approved v1.0 · 2026-10-31 by Marwan (Backend lead), without team review |
+| Proposed change | 2026-12-09 · DEC-07 · v1.1 (minor; wording only) · in the common rules, replace "`proposal` may be null on `NO_FEASIBLE_WINDOW` (DEC-07)" with "`proposal` is present on `NO_FEASIBLE_WINDOW` with no windows and its blocked periods, and has no confirm action (DEC-07)"; `proposal` stays null only when no proposal exists (`ENV_DATA_UNAVAILABLE`, FAILED) · Reason: DEC-07 is Closed, Option 1 (approved by the AI Team (Rashwan), 2026-12-09): a proposal is always stored with NO_FEASIBLE_WINDOW · Evidence: DEC-07 Decision row · Impact: P4-J1 response, Frontend and Mobile Part 1 result screen · Awaiting: Backend Team (owner), Frontend Team (reviewer) |
 | Output | This section. The paths go into `port-api.yaml` as each endpoint is built (CT-02) |
 
 | Endpoint | Returns | Role |

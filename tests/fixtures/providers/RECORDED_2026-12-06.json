@@ -1,0 +1,12 @@
+[
+  {
+    "file": "openmeteo_forecast_damietta_2026-12-06.json",
+    "url": "https://api.open-meteo.com/v1/forecast?latitude=31.46&longitude=31.76&hourly=wind_speed_10m,wind_gusts_10m,wind_direction_10m,visibility&timezone=GMT&forecast_days=7",
+    "retrieved_at": "2026-12-06T20:57:44+00:00"
+  },
+  {
+    "file": "openmeteo_marine_damietta_2026-12-06.json",
+    "url": "https://marine-api.open-meteo.com/v1/marine?latitude=31.53&longitude=31.76&hourly=wave_height,wave_period,wave_direction,ocean_current_velocity,ocean_current_direction,sea_level_height_msl&timezone=GMT&forecast_days=7",
+    "retrieved_at": "2026-12-06T20:57:44+00:00"
+  }
+]

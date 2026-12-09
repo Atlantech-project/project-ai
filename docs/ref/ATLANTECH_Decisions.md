@@ -24,7 +24,7 @@ This file lists every decision that must be closed before implementation, every 
 | DEC-04 | Job envelope, versioning, retries and stale-run timeout | AI Team | Closed | Sprint 1 |
 | DEC-05 | SSE source for the dashboard | Backend Team | Closed | Sprint 1 |
 | DEC-06 | Joint solve scope: which requests may change per trigger | AI Team | Closed | Sprint 1 |
-| DEC-07 | Storing a NO_FEASIBLE_WINDOW result | AI Team | Open | Sprint 5 |
+| DEC-07 | Storing a NO_FEASIBLE_WINDOW result | AI Team | Closed | Sprint 5 |
 | DEC-08 | Database read source and worker privileges | Backend Team | Closed | Sprint 1 |
 | DEC-09 | Where deviation thresholds live | Backend Team | Closed | Sprint 6 |
 | DEC-10 | Scope of the AI FastAPI service | AI Team | Closed | Sprint 1 |
@@ -43,8 +43,8 @@ This file lists every decision that must be closed before implementation, every 
 | DEC-23 | Objective terms, weights and number of options | AI Team | Closed | Sprint 1 |
 | DEC-24 | Part 1 settings: horizon, time step, minimum window, slot | AI Team | Closed | Sprint 4 |
 | DEC-25 | Uncertainty margin and window confidence | AI Team | Closed | Sprint 3 |
-| DEC-26 | Weather and marine providers | AI Team | Open | Sprint 4 |
-| DEC-27 | Tidal constants source, datum and reference | AI Team | Open | Sprint 4 |
+| DEC-26 | Weather and marine providers | AI Team | Closed | Sprint 4 |
+| DEC-27 | Tidal constants source, datum and reference | AI Team | Closed | Sprint 4 |
 | DEC-28 | Definition of moves | AI Team | Closed | Sprint 3 |
 | DEC-29 | Yard recommendation method, objective and confidence | AI Team | Closed | Sprint 3 |
 | DEC-30 | Numeric thresholds register | AI Team | Open | Sprint 2 |
@@ -249,10 +249,10 @@ This file lists every decision that must be closed before implementation, every 
 | --- | --- |
 | Source | D-08 · OD-10 · PS-01 |
 | Owner | AI Team |
-| Status | Open |
+| Status | Closed |
 | Closing task | DEC-07 · Sprint 5 |
 | Affects | P4-J1 · AI-048 |
-| Decision | ______ |
+| Decision | Closed (2026-12-09): Option 1. When Part 1 finds no feasible window, the worker still inserts one entry_window_proposals row (status PROPOSED, the same forecast_run_id and tide_prediction_run_id data versions, peak_congestion_score as computed or NULL) with its blocked_periods rows and no feasible_windows rows, in the same result transaction, and sets part1_runs.entry_window_proposal_id to it. The C-06 PART1_RUN message carries entry_window_proposal_id with both WINDOWS_FOUND and NO_FEASIBLE_WINDOW; it is null only with ENV_DATA_UNAVAILABLE and FAILED. A proposal with no windows can never be CONFIRMED (chk_ewp_confirmed needs confirmed_window_id); the Backend shows it as 'no feasible window' with its blocked periods and reasons. A rerun follows the normal rule: the Backend marks the earlier proposal REPLACED. The only schema change is the note on part1_runs.entry_window_proposal_id: 'set whenever a proposal is inserted' (PS-01). Approved by the AI Team (Rashwan), 2026-12-09. |
 
 <div dir="rtl">
 
@@ -268,6 +268,13 @@ This file lists every decision that must be closed before implementation, every 
 2. An unlinked proposal found by request and time.
 
 **Recommendation.** Option 1 (agreed).
+
+**Follow-ups (they don't reopen DEC-07):**
+
+- Backend Team: change the `part1_runs.entry_window_proposal_id` comment in the next migration batch (CT-17 §7 row, PS-01), and in the Part 1 result endpoint (P4-J1) return the blocked periods of a NO_FEASIBLE_WINDOW proposal and never offer it for confirmation. Contract rows for CT-14 and CT-17 are Proposed changes awaiting the Backend Team; note in `docs/followups/backend-dec07-followup.md`.
+- Frontend and Mobile Teams: the Part 1 result screen shows "no feasible window" with the blocked periods and their reasons, and no confirm action. Note in `docs/followups/frontend-mobile-dec07-followup.md`.
+- AI Team: AI-048 writes the proposal and blocked periods for NO_FEASIBLE_WINDOW as above and tests it on a scenario.
+- AI-007: the NO_FEASIBLE_WINDOW persistence rule (OD-10) is settled by this decision.
 
 ### DEC-08 · Database read source and worker privileges
 
@@ -953,10 +960,10 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 | --- | --- |
 | Source | OD-12 · RSK-04 |
 | Owner | AI Team |
-| Status | Open |
+| Status | Closed |
 | Closing task | DEC-26 · Sprint 4 |
 | Affects | AI-020 · AI-040 |
-| Decision | ______ |
+| Decision | Closed (2026-12-06): Primary Open-Meteo (Forecast API: wind speed, gust, wind direction, visibility; Marine API: wave height, period and direction, ocean current, sea level). Secondary Stormglass (weather point API and sea level). Free tiers are for development and tests only (both are non-commercial); each provider needs a commercial plan before production use. Open-Meteo data is CC BY 4.0 and is credited. A variable a provider does not supply is stored as NULL (a gap), never a default. Both providers give sea level relative to mean sea level, including tide; it is converted to the tide datum (DEC-27) with the recorded MSL-above-LAT offset before it is written to environment_forecast_points.sea_level, and stays NULL while no offset is recorded. AI-020 records the variable, unit, horizon and licence comparison and the recorded sample payloads. Approved by the AI Team (Rashwan), 2026-12-06. |
 
 <div dir="rtl">
 
@@ -972,16 +979,24 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 
 **Recommendation.** Compare 2 or 3 providers on variables, licence and coverage for Damietta, and pick two in Sprint 1.
 
+**Follow-ups (they don't reopen DEC-26):**
+
+- Buy the commercial plans before production (AI Team with the project lead).
+- Outbound internet from the port server (AIBD-031).
+- `weather_pull_hours` = 6 (backlog AI-040).
+- Open-Meteo says the coastal accuracy of its tides and currents is limited: checked in AI-043.
+- DEC-21 follow-up 5 (Open-Meteo commercial licence) is answered here.
+
 ### DEC-27 · Tidal constants source, datum and reference
 
 | | |
 | --- | --- |
 | Source | OD-13 · RSK-05 |
 | Owner | AI Team |
-| Status | Open |
+| Status | Closed |
 | Closing task | DEC-27 · Sprint 4 |
 | Affects | AI-021 · AI-042 · P2-F5 |
-| Decision | ______ |
+| Decision | Closed (2026-12-06): Constants come from EOT20 at each port's coordinates (Damietta is the reference port for tests), read with pyTMD, on LAT. EOT20 is the global ocean tide model of DGFI-TUM (CC BY 4.0, 17 constituents). Datum: LAT, computed from these constituents over an 18.6-year prediction; the MSL-above-LAT offset (Z0) is recorded with the set and used by DEC-26 to put provider sea level on LAT. navigation_channel.depth_datum, berth.depth_datum and tide_constituent_sets.datum_reference are all 'LAT'. A later constituent set may replace EOT20, for example with tide-gauge constants. Approved by the AI Team (Rashwan), 2026-12-06. Changed 2026-12-07: no external reference table; DEC-27 does not depend on any external reference to be Closed. Approved by the AI Team (Rashwan). |
 
 <div dir="rtl">
 
@@ -995,7 +1010,13 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 
 1. Published constants for Damietta on LAT.
 
-**Recommendation.** This option, with a published tide table as the validation reference and an error tolerance set in DEC-30.
+**Recommendation.** This option; AI-021 checks the stored constants against pyTMD's own prediction at the same cell (no external reference table).
+
+**Follow-ups (they don't reopen DEC-27):**
+
+- Confirm with port charts that charted channel and berth depths are on Chart Datum equal to LAT (Backend / domain reviewer).
+- `tide_constituent_sets` has no source, licence or epoch column, so AI-021 records them in its provenance file and `version_label`.
+- FES2022 cross-check if an AVISO+ account is obtained.
 
 ### DEC-28 · Definition of moves
 
@@ -2452,10 +2473,15 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 | --- | --- |
 | Source | AI-032 (backlog: "One transaction: vessel find-or-create (fill empty only), earlier ACTIVE → REPLACED, containers, manifest entries, ACTIVE/PARSED; QUARANTINED with staged_payload; FAILED"; criteria: fault injection proves no partial commit, vessel fields already set unchanged, previous ACTIVE file REPLACED in the same transaction) · CT-12 v1.1 (run flow steps 3 and 5, outcomes, `staged_payload`, `result_detail`) · CT-15 / DEC-08 grants (`w_edi`: INSERT issues, containers, manifest entries; UPDATE `baplie_files.parse_status`, `staged_payload`; `vessels.call_sign`, `flag_state`) · AI-031 task decision |
 | Owner | AI Team |
-| Status | Proposed |
+| Status | Closed 2026-12-06 (Approved by the AI Team (Rashwan), 2026-12-06, decision owner) |
 | Affects | AI-033 · AI-066 · AI-080 · Backend Team (CT-12 step 5) |
-| Decision | ______ |
-| Proposed change | 2026-11-21 · AI-032 · (1) **Contract over backlog:** the worker never writes `baplie_files.status` and never creates vessels. The backlog's "earlier ACTIVE → REPLACED" and "ACTIVE" are the Backend's on `PARSED` (CT-12 step 5, DEC-08), so acceptance criterion 3 is met by the Backend, not here (DECISION_RECOMMENDATIONS R6). (2) **Modules:** `edi/commit.py` (pure write plan: outcome, issue rows, `staged_payload`, container and manifest rows, vessel fills, `result_detail`) and `edi/job.py` (the `queue:edi` handler and its `WorkerDefinition`; files read only from inside `AI_BAPLIE_VOLUME`, at most 10 MB). (3) **One transaction:** the handler only reads and calls `WorkerRepository`; the AI-011 runtime commits with the guarded run update or rolls everything back. (4) **Outcomes:** `REJECTED` → the parser's one issue, `parse_status = FAILED`; `QUARANTINED` → issues and `staged_payload`, no data rows; `PARSED` → new containers only (DEC-08), one manifest entry per line, WARNING issues, `call_sign` filled only when NULL (`flag_state` is not in the parsed records), `parse_status = PARSED`. (5) **Issue rows:** the table has no code column, so `message` = `<CODE>: <text>` (≤ 500), `segment_ref` cut to 60. (6) **`staged_payload`:** CT-12 format 1.0 exactly; file-level issues stay in `baplie_parse_issues` (the CT-12 vessel object has no issues list); temperatures are JSON numbers. (7) **`result_detail`:** `container_count`, `discharged_here_count` (`port_of_discharge` = `port_profiles.port_code`), `issue_counts`, `vessel_fields_filled`, `failure_reason` null. (8) **Preconditions:** missing or WITHDRAWN file, a vessel without IMO, or a STAGED_PAYLOAD run on a file that is not QUARANTINED → `PRECONDITION_FAILED`; file missing on the volume → `DATA_UNAVAILABLE`; no size types → `CONFIGURATION_ERROR`. · Reason: the backlog predates the CT-12/DEC-08 split of file-status writes · Evidence: `edi/commit.py`, `edi/job.py`, `common/db/tables.py` (`CONTAINER_SIZE_TYPES`, `IMDG_CLASSES`); `tests/unit/edi/test_commit.py` (35 tests, 1 skip), `tests/integration/test_edi_job.py` (fault injection, fill-empty; MySQL, CI) on branch `feature/AI-032-baplie-commit-quarantine` · Impact: AI-033, AI-066 · Awaiting: AI Team (owner) |
+| Decision | **Approved by the AI Team (Rashwan), 2026-12-06** (user's message of that date, quoted in `docs/tasks/status/AI-032.md`), as proposed on 2026-11-21, text kept: (1) **Contract over backlog:** the worker never writes `baplie_files.status` and never creates vessels. The backlog's "earlier ACTIVE → REPLACED" and "ACTIVE" are the Backend's on `PARSED` (CT-12 step 5, DEC-08), so acceptance criterion 3 is met by the Backend, not here (DECISION_RECOMMENDATIONS R6). (2) **Modules:** `edi/commit.py` (pure write plan: outcome, issue rows, `staged_payload`, container and manifest rows, vessel fills, `result_detail`) and `edi/job.py` (the `queue:edi` handler and its `WorkerDefinition`; files read only from inside `AI_BAPLIE_VOLUME`, at most 10 MB). (3) **One transaction:** the handler only reads and calls `WorkerRepository`; the AI-011 runtime commits with the guarded run update or rolls everything back. (4) **Outcomes:** `REJECTED` → the parser's one issue, `parse_status = FAILED`; `QUARANTINED` → issues and `staged_payload`, no data rows; `PARSED` → new containers only (DEC-08), one manifest entry per line, WARNING issues, `call_sign` filled only when NULL (`flag_state` is not in the parsed records), `parse_status = PARSED`. (5) **Issue rows:** the table has no code column, so `message` = `<CODE>: <text>` (≤ 500), `segment_ref` cut to 60. (6) **`staged_payload`:** CT-12 format 1.0 exactly; file-level issues stay in `baplie_parse_issues` (the CT-12 vessel object has no issues list); temperatures are JSON numbers. (7) **`result_detail`:** `container_count`, `discharged_here_count` (`port_of_discharge` = `port_profiles.port_code`), `issue_counts`, `vessel_fields_filled`, `failure_reason` null. (8) **Preconditions:** missing or WITHDRAWN file, a vessel without IMO, or a STAGED_PAYLOAD run on a file that is not QUARANTINED → `PRECONDITION_FAILED`; file missing on the volume → `DATA_UNAVAILABLE`; no size types → `CONFIGURATION_ERROR`. **Scope exception (approved with it):** acceptance criterion 3 ("Previous ACTIVE file becomes REPLACED in the same transaction") is the Backend's deliverable under CT-12 step 5; AI-032 is DONE when criteria 1 and 2 pass (DECISION_RECOMMENDATIONS R6, APPROVED). Evidence: `edi/commit.py`, `edi/job.py`; `tests/unit/edi/test_commit.py`, `tests/integration/test_edi_job.py` (PR #51, re-run 2026-12-06 with MySQL 8.4 and Redis 7.4). |
+
+**Follow-ups (do not reopen the decision):**
+- **INT-B10 (Backend Team):** the CT-12 step-5 handler and its test (new file `ACTIVE`, previous ACTIVE `REPLACED`, one transaction). Not on Backend `develop` `141b471` (checked 2026-12-06).
+- **Backlog wording:** AI-032 criterion 3 and the expected output's "earlier ACTIVE → REPLACED … ACTIVE" should name the Backend (CT-12 step 5) at the backlog's next revision; the backlog is read-only here.
+- **OD-02:** who writes the audit entry for parse results stays open; the worker writes none.
+
 ### AI-092 · Observability: job log context, metrics as log lines and redaction
 
 | | |
@@ -2591,3 +2617,25 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 
 - AI-066 cannot run on production data before G-01 (onward vessel), G-02 (tablet recording), G-04 (two-slot representation) and G-05 (dwell value) are delivered; until then it runs on the G-03 demo yard and its results are not fit for production (DEC-29 open item 2).
 - The two keys of P7 are added to `seed-spec.json` and CT-18 by AI-009 or AI-066, with values only from their owners.
+
+### AI-020 · Weather and marine adapters: result shape, units, directions, gaps and sea level
+
+| | |
+| --- | --- |
+| Source | AI-020 (backlog: "Adapters return data mapped to forecast_run/environment_forecast_point fields and units"; guidance "a missing variable must surface as a gap, not a default value. Note whether sea level is relative to a datum and which one") · DEC-26 (Closed 2026-12-06) · DEC-27 (Closed 2026-12-06, LAT) · DEC-21 (Damietta points) · `docs/ref/db/schema.sql` (`forecast_runs`, `environment_forecast_points`) · AI-014 (`common.units`) · AI-012 (`AI_PROVIDER_SECONDARY_KEY`) |
+| Owner | AI Team |
+| Status | Proposed |
+| Affects | AI-040 · AI-041 · AI-043 · AI-044 / AI-048 (A4 input) · Backend Team (current direction column, item 7) |
+| Decision | ______ |
+| Proposed change | 2026-12-06 · AI-020 · (1) **Modules:** `part1/providers/` with `result.py` (`ForecastResult`, `ForecastPoint`, `Gap`), `values.py` (units, directions, datum, HTTP), `open_meteo.py`, `stormglass.py`. `parse` is pure; `fetch` takes an injectable HTTP getter (HTTPS, 30 s timeout, no retry). No scheduling, no fallback between providers, no DB write (AI-040, AI-041). (2) **`forecast_runs.source`:** `OPEN_METEO` and `STORMGLASS`; `provider_rank` PRIMARY and SECONDARY as DEC-26. (3) **Points:** wind and visibility at the port point, waves, current and sea level at the wave point (DEC-21: 31.46, 31.76 and 31.53, 31.76 for Damietta), both passed in by the caller; Stormglass therefore takes two requests per pull (free tier: ten a day). (4) **Units:** speeds and visibility keep the provider's unit, recorded in the run's unit columns; each provider's unit texts map to `common.units` names and an unknown text is an error; a value is converted only when a variable's unit differs from its group's run unit (for example gusts in another unit than wind), rounded to the column's scale; when every variable of a group is missing, the run unit is the provider's documented default (the columns are NOT NULL). (5) **Gaps:** `NOT_SUPPLIED` (variable absent from the answer), `MISSING_VALUES` (some steps empty, with the count), `NO_DATUM_OFFSET` (sea level without an offset); the value is always NULL, never a default. (6) **Directions:** degrees true, "from", in [0, 360). Open-Meteo `ocean_current_direction` is documented as "where the current is heading towards" and is turned round. Stormglass documents `currentDirection` as "0° indicates current coming from north", so it is **not** turned round; this differs from the assumption that every provider gives currents as "towards". **Confirmed 2026-12-07** on the recorded answers: over 156 shared hours Stormglass `currentDirection` minus Open-Meteo's turned heading has a circular mean of -0.6° (R = 0.92); read as "towards" it would be 179° (`tests/unit/part1/providers/test_stormglass_recorded.py`, branch `feature/AI-020-weather-providers`). (7) **Current direction** has no column in `environment_forecast_points`: the result carries it as `current_direction_deg`, and `point_rows()` leaves it out. Whether the table gains a column is the schema owner's call if A4 or A5 need it. (8) **Horizon:** first and last step; a single step leaves `horizon_end` NULL (`chk_fr_horizon`). Open-Meteo `forecast_days` 1 to 16, with the Marine request capped at its maximum of 8 (later steps have NULL marine fields); Stormglass takes the caller's start and end. (9) **Stormglass source:** the `sg` values by default; a value without that source is NULL. (10) **Sea level:** Open-Meteo `sea_level_height_msl` and Stormglass weather-point `seaLevel`, both above MSL with tide, plus the caller's `msl_above_lat_m` (Z0 from AI-021); the Stormglass tide sea-level endpoint is not used. (11) **Keys:** the worker passes `AI_PROVIDER_SECONDARY_KEY` (AI-012) to the Stormglass adapter in the `Authorization` header, never in a URL; `STORMGLASS_API_KEY` is read only by `tools/providers/record_payloads.py`, which strips the key from every file it writes. · Reason: DEC-26 and the schema fix the providers and the columns but not the mapping details, the provider-specific direction conventions, or the missing current-direction column · Evidence: `part1/providers/*.py`; `tests/unit/part1/providers/` (56 tests) on the recorded Open-Meteo answers and SYNTHETIC Stormglass answers; `tests/unit/tools/test_record_payloads.py` (3) on branch `feature/AI-020-weather-providers` · Impact: AI-040, AI-041 (writes), AI-043 (coastal accuracy check), Backend Team (item 7, for information) · Awaiting: AI Team (owner) |
+
+### AI-021 · Tidal constants for Damietta: extraction, prediction convention, LAT and where Z0 lives
+
+| | |
+| --- | --- |
+| Source | AI-021 (backlog: "Constituent set has source and datum recorded"; "pyTMD predictions match the reference table within the agreed tolerance over the agreed test period" (dropped 2026-12-07 by a documented scope exception approved by the AI Team: there is no external reference table); "Datum equals the channel and berth datum used in test data"; guidance "Record source, licence, datum and epoch. Tolerance from the thresholds register") · DEC-27 (Closed 2026-12-06, changed 2026-12-07: no external reference table) · DEC-21 (Damietta position) · `docs/ref/db/schema.sql` (`tide_constituent_sets`, `tide_constituents`, `chk_tc_values`) |
+| Owner | AI Team |
+| Status | Proposed |
+| Affects | AI-042 (A2) · AI-020 / AI-040 (sea level to LAT) · AI-045 · Backend Team (tide set onboarding P2-F5; item 6) |
+| Decision | ______ |
+| Proposed change | 2026-12-07 · AI-021 · (1) **Tooling:** `tools/tide/` with `constituents.py` (rows, speeds, prediction, LAT, the self-consistency check, the set file) and `extract_eot20.py`. `pytmd` becomes a runtime dependency (A2 will use it); `h5py` (reads the model files) is dev-only. (2) **Codes:** the 17 EOT20 constituents stored as `2N2, J1, K1, K2, M2, M4, Mf, Mm, N2, O1, P1, Q1, S1, S2, Sa, Ssa, T2`, mapped one to one to pyTMD names. All 17 are kept, as DEC-27 says. Sa, Ssa and S1 are partly seasonal or radiational rather than astronomical; whether LAT should leave them out is a question for the owner, not changed here. (3) **Prediction convention**, which A2 must use so that Z0 stays valid: h = Σ f·A·cos(V + u − g), pyTMD `FES` nodal corrections, no inferred minor constituents, ΔT = 0; heights are about the model's mean sea level and the height above LAT is h + Z0. (4) **Position:** bilinear at the port position; when that is land in the grid (Damietta is), the nearest ocean cell within ±1° is used and recorded (31.500 N, 31.750 E, 4.55 km). (5) **Rounding and LAT:** amplitudes, phases and speeds are rounded to the column scales; LAT is the minimum of a prediction from the stored (rounded) set over 18.61 years from 2026-01-01T00:00Z at 10-minute steps; Z0 = −LAT, rounded to the millimetre (0.243 m for `EOT20_DAMIETTA_V1`). (6) **Where Z0 lives:** `tide_constituent_sets` has no column for it, and a Z0 row in `tide_constituents` is impossible (`chk_tc_values` needs `speed_deg_per_hour > 0`). Proposed for the schema owner (Backend Team): a column such as `tide_constituent_sets.msl_above_datum_m decimal(6,3)`. Until then Z0 is in `data/tide/<label>.json` and is passed to AI-020 / AI-040 / AI-042 by configuration. (7) **Self-consistency check (no external reference table):** the stored set, at the column precision, must reproduce pyTMD's own prediction from the unrounded model constants at the same cell, at every step of 30 days at 10-minute steps, within a bound that comes only from the schema rounding: Σ f·(0.00005 m + A·0.0005°), with half a unit of the stored amplitude (4 decimals) and phase (3 decimals) and pyTMD's nodal factor f; the stored speed is not used by the prediction. No other tolerance is set. The extraction stops if the check fails; the result is in the provenance file (Damietta: 0.154 mm against a bound of 0.906 mm). (8) **Datum of the test data:** every `navigation_channel` and `berth` `depth_datum` in the AI-015 generator and its committed SYNTHETIC scenarios is `LAT`, the set's `datum_reference`; nothing to change in AI-015. · Reason: DEC-27 fixes the source and the datum but not the extraction, the prediction convention, the land-cell case or where Z0 is stored · Evidence: `tools/tide/*.py`; `data/tide/EOT20_DAMIETTA_V1.csv`, `.json`; `tests/unit/tools/test_tide_constituents.py` (27), `test_tide_extract.py` (2), `test_tide_data.py` (5); the stored set reproduces pyTMD's own prediction from the cell within 0.154 mm over 30 days, inside the rounding bound; on branch `feature/AI-021-tidal-constants` · Impact: AI-042, AI-020/AI-040, Backend Team (item 6, schema) · Awaiting: AI Team (owner); item 6 also the Backend Team (schema owner) |

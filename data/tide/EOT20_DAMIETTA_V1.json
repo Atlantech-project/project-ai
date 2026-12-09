@@ -1,0 +1,61 @@
+{
+  "version_label": "EOT20_DAMIETTA_V1",
+  "datum_reference": "LAT",
+  "source": "EOT20 global ocean tide model (DGFI-TUM), ocean tides, read with pyTMD",
+  "doi": "https://doi.org/10.17882/79489",
+  "download": "https://www.seanoe.org/data/00683/79489/data/85762.zip",
+  "licence": "CC BY 4.0 (credit: Hart-Davis et al., EOT20, DGFI-TUM, SEANOE)",
+  "pytmd_version": "3.1.0",
+  "nodal_corrections": "FES",
+  "minor_constituents_inferred": false,
+  "position": {
+    "latitude": 31.46,
+    "longitude": 31.76
+  },
+  "extraction": "nearest ocean cell: the position is land (NaN) in the model grid",
+  "model_cell": {
+    "latitude": 31.5,
+    "longitude": 31.75,
+    "distance_km": 4.55
+  },
+  "constituents": [
+    "2N2",
+    "J1",
+    "K1",
+    "K2",
+    "M2",
+    "M4",
+    "Mf",
+    "Mm",
+    "N2",
+    "O1",
+    "P1",
+    "Q1",
+    "S1",
+    "S2",
+    "Sa",
+    "Ssa",
+    "T2"
+  ],
+  "phase": "Greenwich phase lag g, degrees in [0, 360); h = sum f A cos(V + u - g)",
+  "heights": "prediction relative to the model's mean sea level; above LAT = h + z0_m",
+  "lat_epoch": {
+    "start": "2026-01-01T00:00:00+00:00",
+    "end": "2044-08-11T07:15:36+00:00",
+    "step_minutes": 10
+  },
+  "lat_relative_to_msl_m": -0.2433,
+  "lat_at": "2038-03-21T02:20:00+00:00",
+  "z0_m": "0.243",
+  "self_consistency": {
+    "check": "stored set (column precision) vs pyTMD prediction from the unrounded model constants at the same cell; bound = sum f (0.00005 m + A x 0.0005 deg)",
+    "start": "2026-01-01T00:00:00+00:00",
+    "days": 30,
+    "step_minutes": 10,
+    "max_abs_m": 0.000154,
+    "rms_m": 6.28e-05,
+    "max_rounding_bound_m": 0.0009057,
+    "passed": true
+  },
+  "computed_on": "2026-12-07"
+}

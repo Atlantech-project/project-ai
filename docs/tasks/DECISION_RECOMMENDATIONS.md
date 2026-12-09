@@ -9,7 +9,7 @@ Setup record (not in the backlog), written for the user as AI Team owner. Each i
 | R3 | How does AI-045 (A5 UKC with squat) get built before AI-043 exists? | Build it on labelled synthetic series, as DEC-34 did for A4 | RECOMMENDED · needs a new decision text |
 | R4 | Close DEC-07 (and DEC-24) so AI-007 can close? | DEC-07: Option 1, the recommendation the entry already marks "agreed" | RECOMMENDED |
 | R5 | DEC-22: financial impact in ranking | Keep it Open; AI-055 ranks by DEC-23 only | No action |
-| R6 | AI-032 criterion 3 ("previous ACTIVE file becomes REPLACED in the same transaction") conflicts with CT-12 step 5 and DEC-08, which give that write to the Backend | Follow the contract: the worker never writes `baplie_files.status`; close criterion 3 as the Backend's, or reword it in the backlog | RECOMMENDED |
+| R6 | AI-032 criterion 3 ("previous ACTIVE file becomes REPLACED in the same transaction") conflicts with CT-12 step 5 and DEC-08, which give that write to the Backend | Follow the contract: the worker never writes `baplie_files.status`; close criterion 3 as the Backend's, or reword it in the backlog | APPROVED 2026-12-06 (AI Team, Rashwan) |
 | R7 | Accept the second-round task decisions (AI-056, AI-074, AI-032)? | Yes, as written | RECOMMENDED · REQUIRES OWNER CONFIRMATION |
 
 ## R1 · The AI task decisions of 2026-11-21
@@ -63,7 +63,7 @@ Setup record (not in the backlog), written for the user as AI Team owner. Each i
   - The worker writes `parse_status`, `staged_payload`, issues, containers, manifest entries and `vessels.call_sign` (only when NULL).
   - The worker never writes `baplie_files.status` or creates vessels.
   - Tested: `tests/integration/test_edi_job.py` asserts the file stays `STAGED`.
-- **Owner of the decision:** AI Team; CT-12 is unchanged. Status: RECOMMENDED.
+- **Owner of the decision:** AI Team; CT-12 is unchanged. Status: **APPROVED 2026-12-06** by the AI Team (Rashwan), decision owner: criterion 3 is the Backend's deliverable under CT-12 step 5; AI-032 is DONE when criteria 1 and 2 pass (DONE when the AI-032 close-out PR merges). INT-B10 stays a Backend follow-up (no step-5 handler or test on Backend `develop` `141b471`, checked 2026-12-06). Recorded in the AI-032 task decision (Closed) in `docs/ref/ATLANTECH_Decisions.md` and in `docs/tasks/status/AI-032.md`. The later tables that list R6 as Open are snapshots of their dates.
 
 ## R7 · Round-2 task decisions (all `Proposed`; owner AI Team; none approved)
 
