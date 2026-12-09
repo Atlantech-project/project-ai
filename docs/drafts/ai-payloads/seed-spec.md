@@ -73,7 +73,7 @@ B2's LOA, draft and terminal checks use the closed STRUCTURAL code lists of CT-1
 | All templates | `rationale_templates` | The four decisions above; domain review (AI-009 criterion 3); whether rationale is bilingual (open) | AI Team · domain reviewer |
 | `FORECAST_BIAS_CORRECTION` | `ml_models` | C4 method undecided ("regression or quantile mapping", AI Architecture §9.1) and data-gated (§9.5) | AI Team |
 | CHAMPION rows, `artifact_path` | `ml_model_versions` | No model has a CHAMPION at go-live (AI Architecture §9.5: ML data-gated in the MVP; CT-18 §2: no row then) | AI Team (AI-070) |
-| `weather_pull_hours` | `port_settings` | CT-18 §4 / §7 ⟨AI⟩ value, min and max; no decision sets them. AI Architecture §7.1 states a 6 h schedule but no min / max | AI Team |
+| `weather_pull_hours` | `port_settings` | CT-18 §4 / §7 ⟨AI⟩ value, min and max. Proposed 2026-12-09: 6 (min 1, max 24), in the CT-18 Proposed v1.4 row (DEC-26 follow-up; A1, AI Architecture §7.1 "every 6 h"); AI-040 reads it per tick. AI-approved 2026-12-09, awaiting Backend (CT-18). Not in `seed-spec.json` until CT-18 is Approved | AI Team; Backend Team reviews |
 | `tide_horizon_days` | `port_settings` | CT-18 §4 / §7 ⟨AI⟩ value, min and max; no decision sets them. AI Architecture §7.1 says only "a multi-day horizon" | AI Team |
 | `part1_assessment_horizon_hours` · `part1_time_step_minutes` · `part1_min_window_minutes` · `demand_slot_minutes` | `port_settings` | DEC-24 (Open) | AI Team |
 | `run_stale_after_seconds` | `port_settings` | CT-18 §4 / §7 calculation (register TR-24) | AI Team |
