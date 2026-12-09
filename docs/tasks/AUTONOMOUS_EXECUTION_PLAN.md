@@ -23,7 +23,7 @@ Setup record (not in the backlog), written for whoever resumes the AI-track work
 **Still Proposed:**
 - the three CT-18 v1.4 rows (awaiting the Backend Team);
 - the UML 2.12 / architecture §7.2 rewording row (AI-040);
-- AI-043 item 6 (−0.35 m provider sea-level offset; owner reading: no correction for now);
+- AI-043 items 1, 2, 3 and 5 (item 6, the −0.35 m provider sea-level offset, was decided 2026-12-09 by the Marine Safety Officer: no correction, conservative);
 - the AI-042 backlog rewording.
 
 **Still open on GitHub:**
@@ -33,6 +33,8 @@ Setup record (not in the backlog), written for whoever resumes the AI-track work
 **Next:**
 - AI-070 (owner's order). Its read side is merged (PR #42); it is BLOCKED on the DEC-08 retraining grants (INT-B6).
 - AI-048 (Part 1 orchestrator) is the task the merged A1 to A3 work unblocks most directly. It also needs AI-044, AI-045, AI-047, AI-007 and AI-003.
+- AI-045 (A5): A5 uses tide + surge as A3 gives them, with no sea-level correction (AI-043 item 6, MSO decision 2026-12-09). Expect available depth about 0.35 m below tide-only at Damietta. Hand-computed cases must use this convention. Do not add the offset to A6's margin.
+- AI-046 (A6): the −0.35 m sea-level offset is a fixed bias, not random error; do not count it in A6's statistical margin (AI-043 item 6, MSO decision 2026-12-09).
 
 ## 0m. Checkpoint 15 (2026-11-22, AI-065 mapping approved; PRs #75 and #76 merged)
 

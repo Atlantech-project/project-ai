@@ -39,6 +39,12 @@ Setup record (not in the backlog), written for the owning teams. Each item says 
 | INT-L4 | Low | Damietta Port Authority reference for compulsory pilotage | Source for the AI-051 confirmed rule | AI-051 follow-up |
 | INT-L5 | Medium | Damietta yard bay numbering (DEC-29 G-04) | How bays b and b+1 pair for 40/45 ft | AI-066 H6 |
 
+## Port / Marine Safety Officer
+
+| ID | Priority | Request | Exact need | Blocks | Acceptance |
+|---|---|---|---|---|---|
+| INT-P1 | Medium | Tide-gauge data for Damietta | Hourly sea level referenced to chart datum, at least 30 days; who owns the gauge and how to get the data | Any future sea-level correction (AI-043 item 6 follow-up, AI-105) | Comparison report against Open-Meteo and EOT20 written, and a new MSO decision recorded |
+
 ## Additions 2026-11-21 (round 3)
 
 | ID | Owner | Request | Exact deliverable | Blocks | Acceptance / tests |
