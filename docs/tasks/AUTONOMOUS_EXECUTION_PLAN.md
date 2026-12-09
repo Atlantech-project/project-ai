@@ -2,6 +2,10 @@
 
 Setup record (not in the backlog), written for whoever resumes the AI-track work, human or AI session. The backlog (`ATLANTECH_AI_TASKS.md`) stays the official task list and `WORK_STATUS.md` the tracker; this file holds the execution order, the dependency picture and the resume point. Related: [INTEGRATION_TASKS.md](INTEGRATION_TASKS.md) · [BLOCKED_TASKS.md](BLOCKED_TASKS.md) · [DECISION_RECOMMENDATIONS.md](DECISION_RECOMMENDATIONS.md).
 
+## 0o. Checkpoint 17 (2026-12-09, AI-070 completion merged)
+
+- PR #97 (AI-070) merged by mostafa-rashwan in the GitHub UI, merge `25aec2d` (2026-12-09T16:48:37Z); `develop` head `25aec2d`. AI-070 stays BLOCKED on INT-B6 (CT-17 Proposed rows of 2026-12-09: `w_part3` grant, who promotes, optional `artifact_sha256`). PR #96 (MSO sea-level decision) merged earlier as `8287b4e`.
+
 ## 0n. Checkpoint 16 (2026-12-09, AI-040 to AI-043 merged)
 
 **Merged** (by mostafa-rashwan in the GitHub UI, in stack order):
