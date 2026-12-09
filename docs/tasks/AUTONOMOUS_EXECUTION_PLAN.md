@@ -2,6 +2,32 @@
 
 Setup record (not in the backlog), written for whoever resumes the AI-track work, human or AI session. The backlog (`ATLANTECH_AI_TASKS.md`) stays the official task list and `WORK_STATUS.md` the tracker; this file holds the execution order, the dependency picture and the resume point. Related: [INTEGRATION_TASKS.md](INTEGRATION_TASKS.md) · [BLOCKED_TASKS.md](BLOCKED_TASKS.md) · [DECISION_RECOMMENDATIONS.md](DECISION_RECOMMENDATIONS.md).
 
+## 0p. Checkpoint 18 (2026-12-09, AI-057 merged)
+
+**Merged** (by mostafa-rashwan; no `--admin`):
+
+| PR | Task | Merge commit | Time (UTC) |
+| --- | --- | --- | --- |
+| #99 | AI-057 (INT-Q4 templates and selector) | `15f7ebb` | 2026-12-09T17:48:05Z |
+| #98 | SETUP-ai070-merged (records for PR #97) | `f32fb4d` | 2026-12-09 |
+
+- `develop` head `f32fb4d`. AI-057 is DONE (all three criteria met; FIFO options by the R11 (a) Option 1 scope exception). INT-Q4 is DONE (PortHub PR #97, merge `08d53c5`). AI-009 criterion 3 is met (tracker note only).
+- PRs #83 to #86 (DEC-26, DEC-27, AI-032, AI-020), checked 2026-12-09 after the fetch: no file in them is missing from `develop`. Their task files (status records, `part1/providers/`, provider fixtures, tests, `tools/providers/`) are byte-identical on `develop`; only shared files (`ATLANTECH_Decisions.md`, `ATLANTECH_Contracts.md`, `WORK_STATUS.md`, `DECISION_RECOMMENDATIONS.md`, `INTEGRATION_TASKS.md`) differ, because `develop` moved on; `git cherry` shows no commit without a patch-equivalent on `develop`. The owner closes them in the GitHub UI.
+
+**Still open:**
+- Proposed, unchanged: AI-057 selection rule 5 read as a different `tug_count` from the rank 1 option (awaiting QA domain reviewer Mahmoud Wageh).
+- Follow-ups of AI-057: the `BERTH_FIFO` version 2 wording (timeout only, but FIFO also follows a solver error; domain reviewer); PortHub CT-18 §6/§7 still say no templates and do not name `rationale-templates-ar.json`; project-backend `database/seeders/data/seed-spec.json` still 1.0 (a database without the `BERTH_*` rows makes PART2_SOLVE fail with `CONFIGURATION_ERROR`).
+- PortHub: the `project-ai` submodule pointer must move to the new `develop` commit (after this records PR merges). Not done from project-ai.
+- Tracker rows still reading IN REVIEW although merged: DEC-07 (#90), DEC-22 (#81), DEC-24 (#82); AI-020, AI-021, DEC-26, DEC-27 (content in `develop` through PR #88). Unchanged here.
+- Earlier blockers unchanged: AI-070 (INT-B6), AI-058 / AI-059 close (INT-B11), AI-061 (R15), AI-062 (R16), AI-071 (R9), AI-055 close (AI-045).
+
+**Next (not started):**
+- AI-007 first: no prerequisites; DEC-07, DEC-24 and DEC-25 are Closed, so its outputs except the congestion formula exist. The congestion formula (OD-09, an AI-007 output) has no decided source; it needs a domain decision, not a guess. Closing AI-007 unblocks AI-047 and, with AI-045, AI-048.
+- AI-047 (A7): needs AI-007 (the congestion formula); AI-013 is DONE.
+- AI-045 (A5): AI-043 and AI-009 are DONE; still needs a reviewed squat-coefficient source (flag X, R3). Use tide + surge with no sea-level correction (MSO decision 2026-12-09).
+- AI-048 (Part 1 orchestrator): needs AI-045, AI-047 and AI-007; AI-041, AI-044 and AI-003 are DONE.
+- AI-046 (A6) is out of the MVP (DEC-25: zero margin, `confidence` NULL).
+
 ## 0o. Checkpoint 17 (2026-12-09, AI-070 completion merged)
 
 - PR #97 (AI-070) merged by mostafa-rashwan in the GitHub UI, merge `25aec2d` (2026-12-09T16:48:37Z); `develop` head `25aec2d`. AI-070 stays BLOCKED on INT-B6 (CT-17 Proposed rows of 2026-12-09: `w_part3` grant, who promotes, optional `artifact_sha256`). PR #96 (MSO sea-level decision) merged earlier as `8287b4e`.
