@@ -11,8 +11,10 @@ guarded `solver_runs` update, or rolls everything back and sends a FAILED C-06. 
    `ENTRY_WINDOW` "No service time (B3): <reason>", as AI-056 does (CT-10 v1.2 `NOT_SOLVED` is only
    Proposed);
 4. pins the started components of REPLAN requests and solves with fallback (AI-056, B5);
-5. builds the rationale (AI-057) and the B4 level per option (AI-053), and writes through AI-058,
-   which refuses a regenerate before any write (INT-B11).
+5. builds the rationale (AI-057: factors, and the INT-Q4 template chosen per option from its
+   request's source, purpose, rank, waiting and tugs) and the B4 level per option (AI-053), and
+   writes through AI-058, which refuses a regenerate before any write (INT-B11). A selected
+   template with no active row is a CONFIGURATION_ERROR.
 
 B4 gets no forecast: no forecast feed exists yet (AI-020, AI-021) and no rule says which
 `forecast_runs` row a solve uses, so the level is NULL under DEC-21 rule 5 ("forecast missing").
@@ -59,7 +61,7 @@ from part2.persist import (
     request_facts,
     write_run,
 )
-from part2.rationale import build_rationales
+from part2.rationale import berth_template_selector, build_rationales
 from part2.replan import pins_for, scope_from_payload
 from part2.solver import SolverSettings
 from part2.solver.model import (
@@ -167,7 +169,9 @@ def handler(context: JobContext) -> JobResult:
         state_requests=terminals,
         proposals=proposals,
         outcome=outcome,
-        rationales=build_rationales(state, outcome, read_template_catalog(connection)),
+        rationales=build_rationales(
+            state, outcome, read_template_catalog(connection), berth_template_selector(state)
+        ),
         estimates=estimates,
         term_ids=read_objective_term_ids(connection),
         constraint_type_ids={c.code: c.id for c in filter_context.constraint_types},
