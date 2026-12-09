@@ -2,6 +2,38 @@
 
 Setup record (not in the backlog), written for whoever resumes the AI-track work, human or AI session. The backlog (`ATLANTECH_AI_TASKS.md`) stays the official task list and `WORK_STATUS.md` the tracker; this file holds the execution order, the dependency picture and the resume point. Related: [INTEGRATION_TASKS.md](INTEGRATION_TASKS.md) · [BLOCKED_TASKS.md](BLOCKED_TASKS.md) · [DECISION_RECOMMENDATIONS.md](DECISION_RECOMMENDATIONS.md).
 
+## 0n. Checkpoint 16 (2026-12-09, AI-040 to AI-043 merged)
+
+**Merged** (by mostafa-rashwan in the GitHub UI, in stack order):
+
+| PR | Task | Merge commit | Time (UTC) |
+| --- | --- | --- | --- |
+| #91 | AI-040 | `e4c794f` | 12:59:50Z |
+| #92 | AI-041 | `41ee2d0` | 13:00:11Z |
+| #93 | AI-042 | `e6b68e8` | 13:00:32Z |
+| #94 | AI-043 | `d535851` | 13:00:53Z |
+
+- **Why in the UI:** a plain `gh pr merge` was refused by the `develop-guard` ruleset (one approving review); `--admin` was not used.
+- **Status:** all four are DONE. AI-042 criterion 3 is met under the approved scope exception.
+
+**Owner approvals of 2026-12-09, recorded:**
+- `weather_pull_hours` = 6, `tide_horizon_days` = 5, `part1_max_interpolation_gap_minutes` = 60 (DEC-30 TR-21);
+- AI-040 item 3 (`data_stale`, column-comment reading).
+
+**Still Proposed:**
+- the three CT-18 v1.4 rows (awaiting the Backend Team);
+- the UML 2.12 / architecture §7.2 rewording row (AI-040);
+- AI-043 item 6 (−0.35 m provider sea-level offset; owner reading: no correction for now);
+- the AI-042 backlog rewording.
+
+**Still open on GitHub:**
+- PRs #83 to #86 (DEC-26, DEC-27, AI-032, AI-020). Their content is in `develop` through PR #88; they conflict only on `WORK_STATUS.md` tracker rows, and merging them needs the same review or bypass.
+- This branch's tracker edit also removes a duplicated `SETUP-gitleaks-ct18-rows` row.
+
+**Next:**
+- AI-070 (owner's order). Its read side is merged (PR #42); it is BLOCKED on the DEC-08 retraining grants (INT-B6).
+- AI-048 (Part 1 orchestrator) is the task the merged A1 to A3 work unblocks most directly. It also needs AI-044, AI-045, AI-047, AI-007 and AI-003.
+
 ## 0m. Checkpoint 15 (2026-11-22, AI-065 mapping approved; PRs #75 and #76 merged)
 
 **Merges verified (pulls API):**
