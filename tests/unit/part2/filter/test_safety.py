@@ -225,7 +225,10 @@ def test_a_b2_code_must_not_be_an_a4_code() -> None:
 # --- UKC: not enforced until AI-045 (user's choice, 2026-11-20) ---------------------------------
 
 
-@pytest.mark.skip(reason="enabled once AI-045 exists: UKC is not yet enforced by B2")
+@pytest.mark.skip(
+    reason="enabled when the A5 berth check (AI-045, part1.ukc.assess_berth) is wired into B2: "
+    "UKC is not yet enforced by B2 (AI-045 follow-up)"
+)
 @pytest.mark.parametrize(
     ("depth", "min_ukc"),
     [("14.00", "5.00"), ("10.00", "0.50")],  # fails MIN_UKC_M; draft == water_depth

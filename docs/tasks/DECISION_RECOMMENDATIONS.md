@@ -6,7 +6,7 @@ Setup record (not in the backlog), written for the user as AI Team owner. Each i
 |---|---|---|---|
 | R1 | Accept the seven AI task decisions written this session? | Yes, as written. The one with business weight is AI-055 item (1): `RESOURCE_COST` = tugs assigned ÷ `N_cap` | RECOMMENDED · REQUIRES OWNER CONFIRMATION |
 | R2 | DEC-31: where does Part 3 scheduling run? | Option 1, a scheduler inside the Part 3 worker | RECOMMENDED |
-| R3 | How does AI-045 (A5 UKC with squat) get built before AI-043 exists? | Build it on labelled synthetic series, as DEC-34 did for A4 | RECOMMENDED · needs a new decision text |
+| R3 | How does AI-045 (A5 UKC with squat) get built before AI-043 exists? | Build it on labelled synthetic series, as DEC-34 did for A4 | NO LONGER APPLIES (2026-12-26): AI-043 is DONE (PR #94), so A5 reads the real tide and surge interfaces; the open point is now the domain reviewer's sign-off of the Proposed formula (AI-045 task decision) |
 | R4 | Close DEC-07 (and DEC-24) so AI-007 can close? | DEC-07: Option 1, the recommendation the entry already marks "agreed" | RECOMMENDED |
 | R5 | DEC-22: financial impact in ranking | Keep it Open; AI-055 ranks by DEC-23 only | No action |
 | R6 | AI-032 criterion 3 ("previous ACTIVE file becomes REPLACED in the same transaction") conflicts with CT-12 step 5 and DEC-08, which give that write to the Backend | Follow the contract: the worker never writes `baplie_files.status`; close criterion 3 as the Backend's, or reword it in the backlog | APPROVED 2026-12-06 (AI Team, Rashwan) |
@@ -343,7 +343,7 @@ Recommendations only; nothing is approved and no formula is used in code. The ha
 | R16 | Cost (recommended (c) then (a)) and re-handling (after CT-11 v1.2 / AI-066) | AI-062 DONE |
 | R11 (a) | No factor rows for FIFO options: **decided 2026-12-09, Option 1** | AI-057 criterion 1 (scope exception) |
 | R9 | `OVERRIDE_RATE`, `WAIT_TIME`, TR-11 definitions (proposals written) | AI-071 |
-| R3 | AI-045 on labelled synthetic data, once a squat-coefficient source exists | AI-045 → AI-055 DONE |
+| R3 | No longer applies (2026-12-26): AI-043 is DONE; AI-045 is built with a Proposed formula (user's message of 2026-12-26) and waits for the domain reviewer's sign-off | AI-045 → AI-055 DONE |
 | R4 | DEC-07 Option 1 (and DEC-24 values) | AI-007 → AI-046 to AI-048 → AI-080, AI-093 |
 | R2 | DEC-31 Option 1 (scheduler in the Part 3 worker) | AI-073 |
 | R6 | AI-032 criterion 3 is the Backend's | AI-032 DONE |
