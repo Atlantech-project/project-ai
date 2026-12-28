@@ -4,7 +4,7 @@ AI Part 2, the AI Engine: allocates berth, tugs and pilot in a port-wide joint s
 
 ## Worker and queue
 
-AI Part 2, consuming `queue:part2`. Solve triggers (`solver_run.trigger_type`, Architecture §8.1): `NEW_REQUEST` when the entry window is confirmed, `MANUAL`, `RESOURCE_CHANGE` and `REPLAN`. Yard placement is enqueued when the Backend creates a `terminal_recommendation` with `YARD_REC_REQUESTED` (§8.14).
+AI Part 2, consuming `queue:part2`; B8 is a separate worker on `queue:yard` (DEC-16, CT-11). Solve triggers (`solver_run.trigger_type`, Architecture §8.1): `NEW_REQUEST` when the entry window is confirmed, `MANUAL`, `RESOURCE_CHANGE` and `REPLAN`. Yard placement is enqueued when the Backend creates a `terminal_recommendation` with `YARD_REC_REQUESTED` (§8.14).
 
 ## Components
 
@@ -16,7 +16,7 @@ AI Part 2, consuming `queue:part2`. Solve triggers (`solver_run.trigger_type`, A
 | B5 | CP-SAT solver with FIFO fallback | MVP |
 | B6 | Template rationale | MVP |
 | B7 | Re-planning | MVP |
-| B8 | Yard placement (new identifier; method set by DEC-29, Open) | MVP |
+| B8 | Yard placement (method set by DEC-29, Closed) | MVP; demo yard only so far |
 
 ## Tug requirement (AI-054, DEC-20)
 
@@ -59,6 +59,15 @@ AI Part 2, consuming `queue:part2`. Solve triggers (`solver_run.trigger_type`, A
 - **Options:** `check_option` and `check_plan` add the window (`[start, end)`, UTC) and DEC-32 availability (`BERTH_OCCUPIED`, `PILOT_UNAVAILABLE`, `TUG_UNAVAILABLE`); a plan's other options count as holds, so a FIFO plan that double-books fails.
 - **Not enforced yet:** UKC (AI-045; a skipped test waits for it) and equipment-specific limits (no berth–equipment link). The B2 code list is empty until Marine Safety Officer codes are seeded (AI-009).
 - **Proposed codes:** `PILOT_RANK_LIMIT` and `TUG_COUNT` are a Proposed CT-10 change; its approval is a merge gate for AI-058.
+
+## Yard placement, B8 (AI-066)
+
+`part2/yard/` handles `YARD_PLACEMENT` jobs on `queue:yard`, as its own worker (`job.DEFINITION`, account `w_yard`). It recommends a slot for each container a call discharges and reserves nothing: it never writes `yard_slots`. The rules are DEC-29, the AI-065 mapping and CT-11; rulings Y1 to Y9 are in the AI-066 task decision (Proposed).
+
+- **Flow:** `snapshot.py` checks the CT-11 preconditions and reads the yard in one transaction; `solver.py` solves with no transaction open; `rules.py` checks the plan again, slot by slot; `job.py` writes everything in one transaction or nothing.
+- **Solver:** CP-SAT counts containers per stack, places as many as possible, then minimises expected re-handles. If it finds nothing in time, a greedy plan under the same rules is used.
+- **Space for expected calls is a hard limit** (CT-11), so a confirmed vessel's container can stay unplaced with `NO_CAPACITY`.
+- **Demo yard only.** Production waits for the Backend yard data (INT-B3). The solver time limit and the yard rationale template have no approved value, so a real run fails with `CONFIGURATION_ERROR`. Without the import dwell time, departures are `UNKNOWN` and confidence is only the share placed.
 
 ## Writes
 

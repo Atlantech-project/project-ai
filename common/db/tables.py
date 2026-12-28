@@ -945,3 +945,94 @@ TIDE_CONSTITUENTS: Final = sa.Table(
     sa.Column("phase_lag", mysql.DECIMAL(7, 3), nullable=False),
     sa.Column("speed_deg_per_hour", mysql.DECIMAL(10, 6), nullable=False),
 )
+
+# Yard structure, which B8 only reads (AI-066); the Backend owns these tables (CT-15).
+
+_ZONE_DETAIL: Final = ("NONE", "REEFER", "DANGEROUS_GOODS", "OOG")
+_DETAIL_KIND: Final = ("NONE", "WAREHOUSE", "CONTAINER_YARD", "TANK")
+
+DG_ZONE_ALLOWED_CLASSES: Final = sa.Table(
+    "dg_zone_allowed_classes",
+    metadata,
+    sa.Column("yard_zone_id", _ID, primary_key=True, autoincrement=False),
+    sa.Column("zone_detail", KnownEnum(*_ZONE_DETAIL), nullable=False),
+    sa.Column("imdg_class", mysql.VARCHAR(3), primary_key=True),
+)
+
+OOG_ZONE_DETAILS: Final = sa.Table(
+    "oog_zone_details",
+    metadata,
+    sa.Column("yard_zone_id", _ID, primary_key=True, autoincrement=False),
+    sa.Column("zone_detail", KnownEnum(*_ZONE_DETAIL), nullable=False),
+    sa.Column("max_length", mysql.DECIMAL(6, 2)),
+    sa.Column("max_width", mysql.DECIMAL(6, 2)),
+    sa.Column("max_height", mysql.DECIMAL(6, 2)),
+    sa.Column("max_weight", mysql.DECIMAL(8, 2)),
+)
+
+REEFER_ZONE_DETAILS: Final = sa.Table(
+    "reefer_zone_details",
+    metadata,
+    sa.Column("yard_zone_id", _ID, primary_key=True, autoincrement=False),
+    sa.Column("zone_detail", KnownEnum(*_ZONE_DETAIL), nullable=False),
+    sa.Column("total_power_plugs", mysql.INTEGER(), nullable=False),
+    sa.Column("power_type", mysql.VARCHAR(30)),
+)
+
+STORAGE_FACILITIES: Final = sa.Table(
+    "storage_facilities",
+    metadata,
+    sa.Column("id", _ID, primary_key=True),
+    sa.Column("terminal_id", _ID, nullable=False),
+    sa.Column("terminal_type", KnownEnum("CONTAINER", "NON_CONTAINER"), nullable=False),
+    sa.Column("storage_type_id", _ID, nullable=False),
+    sa.Column("detail_kind", KnownEnum(*_DETAIL_KIND), nullable=False),
+    sa.Column("name", mysql.VARCHAR(100), nullable=False),
+    sa.Column("code", mysql.VARCHAR(30), nullable=False),
+    sa.Column("area", mysql.DECIMAL(12, 2)),
+    sa.Column("max_floor_load", mysql.DECIMAL(6, 2)),
+    sa.Column("capacity", mysql.DECIMAL(14, 2)),
+    sa.Column(
+        "capacity_unit", KnownEnum("TONNES", "CUBIC_METRES", "SQUARE_METRES", "TEU", "UNITS")
+    ),
+    sa.Column("current_occupancy", mysql.DECIMAL(14, 2), nullable=False),
+    sa.Column("reserved_capacity", mysql.DECIMAL(14, 2), nullable=False),
+    sa.Column("blocked_capacity", mysql.DECIMAL(14, 2), nullable=False),
+    sa.Column("available_capacity", mysql.DECIMAL(14, 2), info=GENERATED_INFO),
+    sa.Column("status", KnownEnum("ACTIVE", "MAINTENANCE", "INACTIVE"), nullable=False),
+    sa.Column("latitude", mysql.DECIMAL(9, 6)),
+    sa.Column("longitude", mysql.DECIMAL(9, 6)),
+    sa.Column("updated_at", UtcDateTime(fsp=6), nullable=False),
+)
+
+YARD_BLOCKS: Final = sa.Table(
+    "yard_blocks",
+    metadata,
+    sa.Column("id", _ID, primary_key=True),
+    sa.Column("yard_zone_id", _ID, nullable=False),
+    sa.Column("code", mysql.VARCHAR(30), nullable=False),
+)
+
+YARD_SLOTS: Final = sa.Table(
+    "yard_slots",
+    metadata,
+    sa.Column("id", _ID, primary_key=True),
+    sa.Column("yard_block_id", _ID, nullable=False),
+    sa.Column("bay", mysql.INTEGER(), nullable=False),
+    sa.Column("row_no", mysql.INTEGER(), nullable=False),
+    sa.Column("tier", mysql.INTEGER(), nullable=False),
+    sa.Column("status", KnownEnum("ACTIVE", "BLOCKED"), nullable=False),
+    sa.Column("container_id", _ID),
+    sa.Column("updated_at", UtcDateTime(fsp=6), nullable=False),
+)
+
+YARD_ZONES: Final = sa.Table(
+    "yard_zones",
+    metadata,
+    sa.Column("id", _ID, primary_key=True),
+    sa.Column("container_yard_id", _ID, nullable=False),
+    sa.Column("detail_kind", KnownEnum(*_DETAIL_KIND), nullable=False),
+    sa.Column("yard_zone_type_id", _ID, nullable=False),
+    sa.Column("zone_detail", KnownEnum(*_ZONE_DETAIL), nullable=False),
+    sa.Column("code", mysql.VARCHAR(30), nullable=False),
+)

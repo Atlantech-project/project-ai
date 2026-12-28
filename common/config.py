@@ -234,6 +234,10 @@ class PortSettings:
             )
         return raw
 
+    def has(self, key: str) -> bool:
+        """Whether the key has a row, for a value whose absence has its own documented rule."""
+        return key in self._rows
+
     def get_int(self, key: str) -> int:
         return _parse_int(key, self._raw(key, ValueType.INT))
 
