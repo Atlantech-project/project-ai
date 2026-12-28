@@ -1,4 +1,4 @@
-"""C1 evaluation rows (AI-071). Values are SYNTHETIC; no metric definition is proposed here."""
+"""C1 evaluation rows (AI-071). Values are SYNTHETIC. `OVERRIDE_RATE` follows R9 (Proposed)."""
 
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -6,7 +6,16 @@ from typing import Any
 
 import pytest
 
-from part3.evaluation import DatasetType, EvaluationMetric, MetricName, mae_metric, write_metrics
+from part3.evaluation import (
+    DatasetType,
+    EvaluationMetric,
+    MetricName,
+    OverrideCounts,
+    mae_metric,
+    override_counts,
+    override_rate_metric,
+    write_metrics,
+)
 
 START = datetime(2026, 11, 1, tzinfo=UTC)
 END = START + timedelta(days=7)
@@ -100,6 +109,60 @@ def test_row_checks(changes: dict[str, Any], message: str) -> None:
 def test_largest_storable_value_is_accepted() -> None:
     value = Decimal("999999999.99999")
     assert metric(MetricName.MAE, 9, metric_value=value).metric_value == value
+
+
+@pytest.mark.parametrize(
+    ("overridden", "confirmed", "expected"),
+    [
+        (1, 3, "0.33333"),
+        (2, 3, "0.66667"),
+        (1, 64, "0.01563"),  # 0.015625 exactly: half goes up, not to even
+        (0, 4, "0.00000"),
+        (4, 4, "1.00000"),
+    ],
+)
+def test_override_rate_reproduces_hand_computed_values(
+    overridden: int, confirmed: int, expected: str
+) -> None:
+    row = override_rate_metric(OverrideCounts(overridden, confirmed), (START, END), NOW)
+
+    assert row is not None
+    assert row.row() == {
+        "model_version_id": None,
+        "retraining_run_id": None,
+        "metric_name": "OVERRIDE_RATE",
+        "dataset_type": "PRODUCTION",
+        "metric_value": Decimal(expected),
+        "period_start": START,
+        "period_end": END,
+        "computed_at": NOW,
+    }
+
+
+def test_no_confirmed_plan_is_no_override_rate_not_zero() -> None:
+    assert override_rate_metric(OverrideCounts(0, 0), (START, END), NOW) is None
+
+
+@pytest.mark.parametrize(("overridden", "confirmed"), [(-1, 3), (4, 3), (1, 0)])
+def test_impossible_override_counts_are_refused(overridden: int, confirmed: int) -> None:
+    with pytest.raises(ValueError, match="overridden plans of"):
+        OverrideCounts(overridden, confirmed)
+
+
+@pytest.mark.parametrize(
+    ("period", "message"),
+    [
+        ((START.replace(tzinfo=None), END), "timezone-aware"),
+        ((START, END.replace(tzinfo=None)), "timezone-aware"),
+        ((END, START), "must end after it starts"),
+        ((START, START), "must end after it starts"),
+    ],
+)
+def test_override_counts_refuses_a_bad_period_before_reading(
+    period: tuple[datetime, datetime], message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        override_counts(None, period)  # type: ignore[arg-type]
 
 
 class FakeRepo:

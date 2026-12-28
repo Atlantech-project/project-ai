@@ -221,7 +221,7 @@ Everything below is a recommendation. Nothing here is approved or implemented as
 
 ### R9 · proposed C1 definitions (updates R9; not decided)
 
-These are technical proposals, so the AI Team has something concrete to approve, change or reject. None is used in code: `part3/evaluation.py` computes only MAE.
+These are technical proposals, so the AI Team has something concrete to approve, change or reject. Since 2026-12-28 the `OVERRIDE_RATE` proposal is built in `part3/evaluation.py` (branch `feature/AI-071-override-rate`), still **not decided** and called by nothing; the cases it leaves open (E1 to E4) are in the AI-071 task decision. The other proposals are not in code.
 
 **`OVERRIDE_RATE`** (system-level, no model version, `dataset_type = PRODUCTION`)
 - **Proposed formula:** for a period [start, end): among `operational_plans` confirmed in the period (`confirmed_at`) whose recommendation has `source = AI`, the share whose berthing request had at least one `recommendation_overrides` row on any option of any of its recommendation versions with `overridden_at ≤ confirmed_at`. Value in [0, 1], 5 decimals. No confirmed AI plan in the period → no row.

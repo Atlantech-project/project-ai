@@ -7,23 +7,34 @@ Architecture §9.1 (C1) names four metrics; the schema fixes their shape and sco
 - `chk_em_period`: `period_end > period_start`. `metric_value` is `decimal(14,5)`.
 
 Only `MAE` has a formula in the sources (mean absolute error, computed by AI-072's `rolling_mae`
-on the pairs the caller passes). `OVERRIDE_RATE` and `WAIT_TIME` have no written numerator,
-denominator or row selection (R9), and `WINDOW_ACCURACY` is DEC-30 TR-11, DEFERRED (OD-16), so no
-function here computes them. A caller can still store such a row once its definition is approved;
-the scope rules hold for it.
+on the pairs the caller passes). `OVERRIDE_RATE` follows the definition PROPOSED in R9, which the
+AI Team has not approved: nothing calls it yet, and its values are not an official metric until
+then. `WAIT_TIME` has no approved definition either (R9), and `WINDOW_ACCURACY` is DEC-30 TR-11,
+DEFERRED (OD-16), so no function here computes them. A caller can still store such a row once its
+definition is approved; the scope rules hold for it.
 
-No data is no metric: an empty sample gives no row, never a zero. The module reads nothing; the
-caller passes trusted values (AI-074's `part3/trusted.py` is the only read of field events).
+No data is no metric: an empty sample gives no row, never a zero. The only read here is
+`override_counts`, which uses no field events; those come from AI-074's `part3/trusted.py` alone.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 from typing import Final
 
+import sqlalchemy as sa
+
+from common.db.connection import core_of
 from common.db.repository import WorkerRepository
+from common.db.tables import (
+    OPERATIONAL_PLANS,
+    RECOMMENDATION_OPTIONS,
+    RECOMMENDATION_OVERRIDES,
+    RECOMMENDATIONS,
+)
+from common.runtime.runs import Connection
 from part3.drift import QUANTUM, rolling_mae
 
 VALUE_LIMIT: Final = Decimal("1e9")  # `decimal(14,5)`: below 10^9 in absolute value
@@ -119,6 +130,76 @@ def mae_metric(
         period[1],
         computed_at,
         model_version_id=model_version_id,
+    )
+
+
+@dataclass(frozen=True)
+class OverrideCounts:
+    """Confirmed AI plans of a period, and how many of them staff had overridden first."""
+
+    overridden: int
+    confirmed: int
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.overridden <= self.confirmed:
+            raise ValueError(f"{self.overridden} overridden plans of {self.confirmed} confirmed")
+
+
+def override_counts(connection: Connection, period: tuple[datetime, datetime]) -> OverrideCounts:
+    """The two `OVERRIDE_RATE` counts for plans confirmed in `[start, end)` (R9, Proposed).
+
+    A plan counts when its recommendation has `source = AI`, whatever its status is now. It is
+    overridden when any version of its berthing request has an override made at or before the
+    confirmation. Overrides are counted per request because an override creates a new version, so
+    the override row and the confirmed option may sit on different versions.
+    """
+    start, end = period
+    if start.utcoffset() is None or end.utcoffset() is None:
+        raise ValueError(f"the period must be timezone-aware: {start} to {end}")
+    if end <= start:
+        raise ValueError(f"the period must end after it starts: {start} to {end}")
+    plan, confirmed = OPERATIONAL_PLANS, RECOMMENDATIONS
+    option, override = RECOMMENDATION_OPTIONS, RECOMMENDATION_OVERRIDES
+    version = RECOMMENDATIONS.alias("version")
+    was_overridden = (
+        sa.select(override.c.id)
+        .join(option, option.c.id == override.c.recommendation_option_id)
+        .join(version, version.c.id == option.c.recommendation_id)
+        .where(
+            version.c.berthing_request_id == plan.c.berthing_request_id,
+            override.c.overridden_at <= plan.c.confirmed_at,
+        )
+        .correlate(plan)
+        .exists()
+    )
+    statement = (
+        sa.select(sa.func.count(), sa.func.count(sa.case((was_overridden, 1))))
+        .select_from(plan)
+        .join(confirmed, confirmed.c.id == plan.c.recommendation_id)
+        .where(
+            confirmed.c.source == "AI",
+            plan.c.confirmed_at >= start,
+            plan.c.confirmed_at < end,
+        )
+    )
+    total, overridden = core_of(connection).execute(statement).one()
+    return OverrideCounts(overridden=int(overridden), confirmed=int(total))
+
+
+def override_rate_metric(
+    counts: OverrideCounts, period: tuple[datetime, datetime], computed_at: datetime
+) -> EvaluationMetric | None:
+    """The system-level `OVERRIDE_RATE` row (R9, Proposed), or None when no plan was confirmed."""
+    if counts.confirmed == 0:
+        return None
+    rate = Decimal(counts.overridden) / Decimal(counts.confirmed)
+    return EvaluationMetric(
+        MetricName.OVERRIDE_RATE,
+        DatasetType.PRODUCTION,
+        rate.quantize(QUANTUM, ROUND_HALF_UP),
+        period[0],
+        period[1],
+        computed_at,
     )
 
 
