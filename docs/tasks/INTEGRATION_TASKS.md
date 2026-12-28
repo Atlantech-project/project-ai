@@ -125,3 +125,16 @@ DEC-30 TR-01 / TR-02 are AI Team values (R8), not an external request.
 | INT-Q4 | **DONE** (2026-12-09) | Delivered in PortHub PR #97 (author Ma7moudWageeh, merged into `main` 2026-12-09, merge `08d53c5`, commit `52b20f3`); sign-off in the PR body: "Reviewed and approved as domain reviewer: Mahmoud Wageh, 2026-12-09". `contracts/ai/seed-spec.json` 1.0 → 1.1 with six English rows, all version 1 (`BERTH_BEST_NO_WAIT`, `BERTH_BEST_WAIT`, `BERTH_ALT_WAIT`, `BERTH_ALT_RESOURCES`, `BERTH_FIFO`, `BERTH_REPLAN`), placeholders `vessel`, `berth`, `etb`, `waiting_minutes`, `tug_count`, `window_start`, `window_end` only; new `contracts/ai/rationale-templates-ar.json` (Arabic per (code, version), same placeholders). Language: English canonical in the seed, Arabic display rendered by the Backend/Frontend from the Arabic file. Selection rule approved in the PR body (FIFO → `BERTH_FIFO`; DELAY_REPLAN → `BERTH_REPLAN`; AI rank 1 by waiting; AI rank > 1 by resources). None of `{terminal}`, `{delta_minutes}`, `{constraint}` `{value}` `{limit}` `{unit}` is used. Both files copied byte for byte into `docs/drafts/ai-payloads/` on `feature/AI-057-int-q4-templates`; every row renders in its own test (6 EN + 6 AR) and the job writes a template link on every option. Rule 5 ("differs in resource/tug allocation") is read as a different `tug_count` from the rank 1 option: a Proposed row under the AI-057 task decision, awaiting the domain reviewer |
 | CT-18 text (follow-up, not a request yet) | AI Team (CT-18 owner) with Backend review | PortHub CT-18 §6/§7 still say no templates are seeded and "the final list ships with the templates"; CT-18 does not name `rationale-templates-ar.json`. Not changed here |
 | project-backend seeder (follow-up) | Backend Team | `database/seeders/data/seed-spec.json` is still 1.0 with no templates (reported by the AI Team Lead on 2026-12-09; not re-read in this task); until it is re-pinned to 1.1 a real PART2_SOLVE run fails with `CONFIGURATION_ERROR` (no active `BERTH_*` row) |
+
+## Update 2026-12-28 (AI-071 `OVERRIDE_RATE` slice)
+
+**Question for the Backend Team (drafted, not sent):** Is a BERTH `STARTED` / `DONE` row ever written to `actual_status_updates`, and by whom? `reference-seed.json` has both codes for `BERTH`, but CT-07 allows `STATUS_UPDATE` only for pilot, tug and terminal components (DEC-39). If they are written, what does `reported_at` mean for a berth? If not, which recorded event gives the actual berthing start and end? Needed by AI-071 (`WAIT_TIME`, `WINDOW_ACCURACY`, M2 MAE pairs).
+
+**AI-070 follow-up (separate change, AI Team):** the code does not match DEC-65 (PortHub, Closed 2026-12-09).
+
+- `register_version` sets `status` on INSERT; the `w_part3` column grant excludes it.
+- `register_version` does not write `artifact_sha256`. The local `docs/ref/db/schema.sql` does not have the column yet, so it needs a PortHub sync first.
+- `promote` is the Backend's job under DEC-65, not `w_part3`'s.
+- INT-B6 is recorded as open above, but DEC-65 answers it.
+
+Found by reading the code and the PortHub grants; not run against the new grants.

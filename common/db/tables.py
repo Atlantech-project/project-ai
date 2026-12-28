@@ -481,6 +481,25 @@ RECOMMENDATION_OPTIONS: Final = sa.Table(
     sa.Column("rationale_params", mysql.JSON(none_as_null=True)),
 )
 
+RECOMMENDATION_OVERRIDES: Final = sa.Table(
+    "recommendation_overrides",
+    metadata,
+    sa.Column("id", _ID, primary_key=True),
+    sa.Column("recommendation_option_id", _ID, nullable=False),
+    sa.Column("component_type", KnownEnum("BERTH", "PILOT", "TUG", "START_TIME"), nullable=False),
+    sa.Column("original_berth_id", _ID),
+    sa.Column("override_berth_id", _ID),
+    sa.Column("original_pilot_user_id", _ID),
+    sa.Column("override_pilot_user_id", _ID),
+    sa.Column("original_tugboat_id", _ID),
+    sa.Column("override_tugboat_id", _ID),
+    sa.Column("original_start", UtcDateTime()),
+    sa.Column("override_start", UtcDateTime()),
+    sa.Column("override_reason", mysql.VARCHAR(500), nullable=False),
+    sa.Column("overridden_by", _ID, nullable=False),
+    sa.Column("overridden_at", UtcDateTime(), nullable=False),
+)
+
 RECOMMENDATION_RATIONALE_FACTORS: Final = sa.Table(
     "recommendation_rationale_factors",
     metadata,
