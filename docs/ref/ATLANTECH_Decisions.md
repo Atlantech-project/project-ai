@@ -2114,6 +2114,8 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 | AI-043 | A3 surge residual: datum check, interpolation, gaps, rounding and the provider sea-level offset | AI Team | Proposed |
 | AI-045 | A5 UKC with Barrass squat: formula, rule order, missing inputs, worst-case current and the berth check | AI Team | Proposed |
 | AI-070 | Model registry: champion read, artefact hash and what waits for grants | AI Team | Proposed |
+| AI-007 | Peak-time score: a model trained on system feedback | AI Team | Proposed |
+| AI-047 | A7 demand and peak congestion: interface, cold-start baseline, model seam and feedback contract | AI Team | Proposed |
 
 ### AI-001 · AI scope and component inventory
 
@@ -2125,6 +2127,7 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 | Affects | AI-009 · AI-010 · AI-065 · AI-073 · DEC-21 · DEC-25 · DEC-29 · DEC-31 · DEC-55 |
 | Decision | **MVP:** B1 BAPLIE parser (EDI Parser worker) · A1 data ingestion · A2 astronomical tide · A3 surge residual · A4 threshold feasibility · A5 UKC with Barrass squat · A7 demand aggregation (Phase 1) · B2 constraint filter · B3 service time (Phase 1 formula) · B4 delay risk (Phase 1 rule, or NULL until DEC-21 is closed) · B5 CP-SAT solver with FIFO fallback · B6 template rationale · B7 re-planning · B8 yard placement · C1 outcome evaluation · C2 drift monitor. **DATA-GATED:** M2 service time LightGBM (B3 Phase 2) · M3 demand LightGBM (A7 Phase 2) · M4 delay-risk LightGBM (B4) · C3 guarded retraining · C4 forecast bias correction. A data-gated model replaces its Phase 1 path only after passing its baseline comparison. **OUT-OF-SCOPE (future work):** A6 uncertainty margin (the MVP uses zero margin and `confidence` = NULL, DEC-25) · TIMING terminal recommendations and NCT storage allocation (DEC-55) · Vision module · any cross-port or SaaS model sharing. **B8:** working label for Part 2 yard placement (UML assigns it to Part 2; AI Architecture v3 does not list it, while this repository's `ATLANTECH_AI_ARCHITECTURE.md` §8.14 and §14 do). **Owner of B8: AI Team.** Its method is set by DEC-29; the Part 3 scheduling host by DEC-31. |
 | Approval | The AI-001 decision record supplied on 2026-10-27 states `Closed`, approved by AI Lead · Team Lead (roles as named in that record), with the decision date left blank. The repository user (Git user `mostafa`) explicitly approved this inventory, and set the B8 owner to AI Team, on 2026-10-28 (SETUP-002). No other approver names or dates are recorded. |
+| Proposed change | 2026-12-28 · AI-007 · A7: the trained model M3 is the intended implementation of the congestion score, and the Phase 1 aggregation is its cold start. M3 stays data-gated: it runs only once a version is approved · Reason: project owner's decision (Rashwan), relayed 2026-12-28 · Evidence: AI-007 task decision · Impact: AI-047, AI-100, AI-102, AI-104 · Awaiting: AI Team (owner) |
 
 **Follow-ups (they don't reopen the decision):**
 
@@ -2703,6 +2706,55 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 - Tide-gauge comparison (item 6): compare Open-Meteo sea level and the EOT20 tide against a real tide gauge at or near Damietta (hourly, referenced to chart datum, at least 30 days, ideally more than one season). Owner: AI Team with the Marine Safety Officer. Any future correction needs a new decision by the Marine Safety Officer, based on that comparison, with a maximum correction stated. AI-105 (C4 forecast bias correction) is the task that could later apply a measured correction. Data request: INT-P1 (`docs/tasks/INTEGRATION_TASKS.md`).
 - A5 (AI-045) uses tide + surge as A3 gives them, with no sea-level correction; A6 (AI-046) must not count the offset as part of a statistical margin (item 6, 2026-12-09).
 
+### AI-007 · Peak-time score: a model trained on system feedback
+
+| | |
+| --- | --- |
+| Source | OD-09 · AI-007 · AI-047 · project owner's decision (Rashwan), relayed by the repository user 2026-12-28: "the congestion/peak-time score will NOT be a fixed hand-written formula. It will be a trained ML model that predicts peak times, and it is part of the Part 1 decision. The model is trained on the feedback that flows back from the system." |
+| Owner | AI Team |
+| Status | Proposed |
+| Affects | AI-001 · AI-047 · AI-048 · AI-100 · AI-102 · AI-104 · DEC-30 (TR-04, TR-05, TR-06) · CT-15 · CT-17 · CT-18 |
+| Decision | ______ |
+| Proposed change | 2026-12-28 · AI-007 · (1) The Part 1 congestion score comes from a trained model (`M3_DEMAND_FORECAST`), not a fixed formula. (2) It is trained on this port's trusted feedback; no data or model leaves the server. (3) Until a version is approved, the baseline `min(1, expected_arrivals_in_slot / ACTIVE_berths)` is used and marked `AGGREGATION`. (4) Callers use one interface, so the model replaces the baseline without caller changes. (5) The score is advisory: it never changes a window or a safety limit. (6) AI-001 is amended: M3 is the intended implementation, aggregation its cold start. (7) AI-048 may start once the AI-047 baseline is merged; AI-047 and AI-007 stay open until the model is approved. The target, features, feedback records, cadence, thresholds and cold start are in the backlog entry AI-007 · Reason: AI-047 stopped because no source gave a congestion formula · Evidence: `docs/tasks/status/AI-007.md` · Impact: AI-047, AI-048, AI-100, AI-102, AI-104, Backend Team (tables, grants) · Awaiting: AI Team (owner) · Backend Team (tables, grants) · Marine Safety Officer (peak definition, counted statuses) |
+
+**Limits known now:**
+
+- At the reference port the baseline stays near 0: about 26 calls a day is about 1.08 per 60-minute slot, and over 36 berths that is about 0.03. It counts arrivals only, not vessels already alongside.
+- A trained version is not expected soon: the QA draft of TR-04 (9,500 calls, not approved) is about a year of traffic, and PortHub DEC-65 makes promotion a Backend step built after the MVP.
+- Baseline scores are ratios and model scores are probabilities. They must not be compared.
+
+**Open questions:**
+
+- AI Team: keep the arrivals baseline, or count vessels expected alongside (needs service times)?
+- AI Team: approve the counted statuses, the slot of a wide window, the peak scope, and NULL with no windows (AI-047 task decision)?
+- AI Team: may the public daily PortWatch counts for Damietta (DEC-21) support early training? They cannot teach hourly peaks.
+- AI Team: what does the override-rate guard (TR-06) mean for this model?
+- Marine Safety Officer: what is a peak in practice: a number of arrivals, berth occupancy, or tug and pilot load?
+- Marine Safety Officer: is pilot start an acceptable stand-in for arrival? Which request statuses are firm enough to plan around?
+
+**Follow-ups:**
+
+- `entry_window_proposals` does not record which demand model gave its peak score: nullable `demand_model_version_id` requested in CT-17 (Proposed).
+- Owners of the read-only references should align them: Architecture §7.1, §7.8, §9.5, §10 and §14, Master_Context §6, UML 2.10 (A14) and the class diagram's `DemandForecastSlot`. Architecture §9.3 and Master_Context §6.4 (promotion without human approval) also conflict with PortHub DEC-65.
+- Backlog AI-100, AI-102 and AI-104 are P3, and AI-104 depends on AI-101: priority and order to be reviewed for M3.
+- PortHub: sync DEC-24 (still Open there) and the CT-18 v1.4 rows; bring DEC-65, CT-15 v1.4 and the newer schema into this repository.
+
+### AI-047 · A7 demand and peak congestion: interface, cold-start baseline, model seam and feedback contract
+
+| | |
+| --- | --- |
+| Source | AI-047 (backlog: "demand_forecast_slot rows (AGGREGATION); peak score per proposal"; criteria "Slots written with method AGGREGATION and NULL model version", "Scores within 0–1", "Peak score matches hand computation on fixtures") · AI-007 task decision · DEC-07 · DEC-24 (`demand_slot_minutes`) · `schema.sql` `chk_dfs_method`, `chk_dfs_values` · AI-070 (`resolve_champion`) · AI-074 |
+| Owner | AI Team |
+| Status | Proposed |
+| Affects | AI-007 · AI-048 (calls it) · AI-100 · AI-102 (provides the model loader) |
+| Decision | ______ |
+| Proposed change | 2026-12-28 · AI-047 · (1) **Module** `part1/demand/`: `CongestionScorer.score(slot, context)` in [0, 1] and `DemandForecast.peak(windows or horizon)`. (2) **Baseline:** `min(1, expected_arrivals_in_slot / ACTIVE_berths)`; an empty slot scores 0; arrivals with no ACTIVE berth score 1. (3) **Counted statuses:** `PRELIMINARY_APPROVED`, `CUSTOMS_APPROVED`, `ENTRY_WINDOW_CONFIRMED`, `RECOMMENDATION_GENERATED`, `PLAN_CONFIRMED`. `SUBMITTED` and `NEEDS_REVISION` are read as a feature only. The request being assessed is left out. (4) **Slot of a call:** its `requested_eta`, moved to the nearest slot inside its confirmed window. A confirmed window holds only from `ENTRY_WINDOW_CONFIRMED` to `PLAN_CONFIRMED`, so a reopened request goes back to its ETA. (5) **Peak:** the highest score of the slots that overlap the feasible windows; NULL with no windows. (6) **Slot grid:** fixed in UTC, not tied to when a run starts, so a forecast and its outcome name the same slot; calls are read for the whole of the first and last slot, also outside the horizon. (7) **Model seam:** `resolve_scorer(connection, store, loader)` loads the `M3_DEMAND_FORECAST` CHAMPION. With no champion, no loader, a damaged artefact or a loader error, the baseline runs. If a model fails or gives an invalid value on any slot, the baseline gives every slot, so methods never mix; the event `demand_model_fallback` is logged as an error. (8) **Feedback contract** `common/demand_feedback.py`: `FeatureSnapshot` and `SlotOutcome`. Nothing writes them until CT-17 has the tables · Reason: no source gives these rules, and the owner decided the score will be a trained model · Evidence: `tests/unit/part1/demand/test_congestion.py`, `tests/unit/common/test_demand_feedback.py`, `tests/integration/test_part1_demand.py` on branch `feature/AI-047-demand-peak-congestion` · Impact: AI-048 writes `slot_rows` and the peak in the run's transaction · Awaiting: AI Team (owner); Marine Safety Officer for item 3 |
+
+**Follow-ups:**
+
+- AI Team: an overdue call (ETA before the first slot, no confirmed window) is not counted in any slot. Should it count in the first one?
+- The scheduled `DEMAND_FORECAST` job (CT-08, CT-16) has no cadence in any document; it is not built here.
+- AI-102 brings the LightGBM dependency, the artefact format and the loader. The realised-arrival history feature is read from `demand_slot_outcomes` once that table exists.
 ### AI-045 · A5 UKC with Barrass squat: formula, rule order, missing inputs, worst-case current and the berth check
 
 | | |

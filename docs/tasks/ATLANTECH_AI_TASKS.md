@@ -57,7 +57,7 @@ Complexity is an effort-size class for planning, not a deadline.
 | AI-004 | Decide location of shared validation rule sets (override, yard adjustment, BAPLIE correction, window re-check) | P0 | P0 | S | AI-002 | A,B |
 | AI-005 | Obtain Part 2 domain rules: tug formula, delay-risk rule, moves definition, financial impact, objective terms | P0 | P0 | M | — | A,X |
 | AI-006 | Define joint-solve scope and resource-availability semantics | P0 | P0 | S | — | A,B |
-| AI-007 | Define Part 1 assessment parameters and NO_FEASIBLE_WINDOW persistence | P0 | P0 | S | — | A,X,B |
+| AI-007 | Train and serve a peak-time prediction model from feedback (Part 1 parameters settled) | P0 | P0 | S | — | A,X,B |
 | AI-008 | Agree thresholds register and evaluation baseline | P0 | P1 | M | — | A,X |
 | AI-009 | Specify AI seed data: constraint types, objective terms, rationale templates v1, model registry rows | P0 | P1 | M | AI-005, AI-001 | B,X |
 | AI-010 | Decide AI code repository and module structure | P1 | P0 | S | AI-001 | A |
@@ -399,24 +399,48 @@ Any delay on these tasks delays readiness for system-level testing. `AI-005` (do
 - **Flags:** requires an architectural or domain decision, coordination with the Backend
 - **Assumptions and open questions:** Affects which recommendations a NEW_REQUEST solve may replace.
 
-#### AI-007 — Define Part 1 assessment parameters and NO_FEASIBLE_WINDOW persistence
+#### AI-007 — Train and serve a peak-time prediction model from feedback (Part 1 parameters settled)
 
-- **Description:** Fix the parameters the Part 1 pipeline needs to produce windows and the rule for storing blocked periods when no window is feasible.
+> **Proposed**, 2026-12-28: rewritten after the project owner's decision (Rashwan, relayed 2026-12-28) that the congestion score is a trained model, not a fixed formula. It awaits the AI Team, the Backend Team and the Marine Safety Officer. Values marked † are proposals with no project source. Decision text: `docs/ref/ATLANTECH_Decisions.md`, AI-007 task decision.
+
+- **Description:** Specify, and approve for use, the model that gives the Part 1 congestion score. AI-047 serves it (with the cold-start baseline), AI-100 builds the dataset, AI-102 trains it and AI-104 retrains it.
+- **Settled parts of the earlier AI-007:** horizon, time step, minimum window and slot length (DEC-24); NO_FEASIBLE_WINDOW persistence (DEC-07); zero margin and NULL confidence (DEC-25).
 - **Category:** Decision · **Priority:** P0 · **Status:** NOT STARTED · **Phase:** P0 — Decisions and contracts · **Complexity:** S
 - **Justification:** DERIVED
-- **Requirements and sources:** UML 2.10, AD-10; part1_run, entry_window_proposal, blocked_period; plan F-04, F-15, F-16, OD-09, OD-10, OD-11
-- **Prerequisites / blocking tasks:** None
-- **Inputs:** Marine Safety Officer and Port Authority Staff practice
-- **Expected outputs:** Horizon around requested_eta; time step; minimum window duration; demand slot length and congestion formula; persistence rule for NO_FEASIBLE_WINDOW; A6 method or zero-margin default; confidence definition
-- **Files, modules or interfaces:** Decision log; Part 1 specification
-- **Implementation guidance:** If the persistence rule needs a change to the SQL note on part1_run.entry_window_proposal_id, raise it to the schema owner (Backend) instead of changing it locally.
+- **Requirements and sources:** UML 2.10, AD-10; A7 and M3 (architecture §7.8, §10); demand_forecast_slot, entry_window_proposal, ml_model_version; OD-09, OD-10, OD-11; project owner's decision, relayed 2026-12-28
+- **Prerequisites / blocking tasks:** None to specify. To close: TR-04 and TR-05 (DEC-30), DEC-31, AI-024, AI-100, AI-102
+- **Inputs:** Trusted operational feedback; Marine Safety Officer and Port Authority Staff practice
+- **Target**, per UTC slot of `demand_slot_minutes`:
+  - `expected_arrivals`: vessel calls arriving in the slot (the documented M3 target)
+  - `congestion_score`: calibrated probability that the slot is a peak, 0 to 1 †
+  - Arrival time: the call's trusted `PILOT / STARTED`, else its `BERTH / STARTED` †. The system records no arrival time, and both happen after any waiting, so queues are under-measured
+  - Peak: a slot in the top 10 % of realised arrivals in the training period †
+- **Features**, as known at prediction time:
+  - Arrivals per slot by `requested_eta` and by confirmed window; a call with a confirmed window counts once †
+  - ACTIVE berth count
+  - Open requests by status
+  - History: realised arrivals in recent slots and in the same hour and weekday †
+  - Lead time to the slot; hour and weekday in port time †
+- **Feedback records** (append-only, new tables proposed through CT-17 †; `common/demand_feedback.py`):
+  - `demand_feature_snapshots` (Part 1): `demand_forecast_slot_id`, `captured_at`, `feature_schema_version`, `features`
+  - `demand_slot_outcomes` (Part 3): `slot_start`, `slot_end`, `observed_at`, `label_rule_version`, `actual_arrivals`, `excluded_untrusted_count`, `is_complete`
+  - An outcome is written 24 h after the slot ends †. Only trusted events count; a slot that lost an arrival to the clock-skew rule is incomplete and is not used for training †
+- **Training and retraining:** LightGBM, on the port server only; time-based split with a 72 h gap †. First training when TR-04 is met (QA draft: 9,500 calls, not approved), then every `retrain_interval_days` = 30 †, skipped when there is too little new data. `w_part3` registers a CHALLENGER and the Backend promotes it after a human review (PortHub DEC-65)
+- **Evaluation and acceptance**, on held-out later data:
+  - Arrivals MAE at least 5 % better than the baseline (from the QA draft for TR-05, not approved; the draft compares with the Champion)
+  - Peak detection: PR-AUC above the baseline's, and a Brier score better than always predicting the base rate †. Both go in the model card, because `evaluation_metrics` has no such metric
+  - Later versions: not worse than the Champion on MAE. The override-rate guard (TR-06) has no meaning for this model yet
+- **Cold start:** with no usable CHAMPION, `min(1, expected_arrivals_in_slot / ACTIVE_berths)` †, stored as AGGREGATION with no model version. An empty slot scores 0. A damaged model also falls back, with an error logged
+- **Expected outputs:** Approved specification; approved feedback tables and grants; an approved M3 version
+- **Files, modules or interfaces:** AI-007 task decision; part1/demand; common/demand_feedback.py
 - **Acceptance criteria:**
-  - Every parameter has a value or a port_setting key
-  - OD-10 decided and, if needed, schema-note change requested
-  - OD-11 decided or zero-margin default accepted
-- **Verification evidence:** Decision-log entries
-- **Flags:** requires an architectural or domain decision, coordination with domain experts or another team, coordination with the Backend
-- **Assumptions and open questions:** None.
+  - Specification approved by the AI Team, with the peak definition and the counted statuses reviewed by the Marine Safety Officer
+  - Feedback tables and grants approved by the Backend Team
+  - A trained version meets the thresholds and is approved
+  - Fallback to the baseline tested
+- **Verification evidence:** Decision entry; model card; tests
+- **Flags:** requires an architectural or domain decision, coordination with domain experts or another team, coordination with the Backend, blocked by missing data
+- **Assumptions and open questions:** Listed in the AI-007 task decision.
 
 #### AI-008 — Agree thresholds register and evaluation baseline
 
@@ -926,14 +950,14 @@ Any delay on these tasks delays readiness for system-level testing. `AI-005` (do
 - **Inputs:** Open berthing requests
 - **Expected outputs:** demand_forecast_slot rows (AGGREGATION); peak score per proposal
 - **Files, modules or interfaces:** part1/demand (PROPOSED)
-- **Implementation guidance:** Congestion score in 0–1 per chk_dfs_values; formula from OD-09.
+- **Implementation guidance:** Congestion score in 0–1 per chk_dfs_values; the score comes from the AI-007 model behind a stable interface, and until one is approved from the Proposed cold-start baseline (AI-007, 2026-12-28).
 - **Acceptance criteria:**
   - Slots written with method AGGREGATION and NULL model version
   - Scores within 0–1
   - Peak score matches hand computation on fixtures
 - **Verification evidence:** Unit and integration tests
 - **Flags:** requires an architectural or domain decision
-- **Assumptions and open questions:** Congestion formula OPEN.
+- **Assumptions and open questions:** Not DONE until the model is approved and AI-007 is closed (project owner's rule, relayed 2026-12-28). A trained model writes LIGHTGBM rows with its version; the first criterion is about the baseline.
 
 #### AI-048 — Implement Part 1 run orchestrator and persistence of outcomes
 
@@ -941,7 +965,7 @@ Any delay on these tasks delays readiness for system-level testing. `AI-005` (do
 - **Category:** Integration · **Priority:** P0 · **Status:** NOT STARTED · **Phase:** P4 — Part 1 deterministic pipeline · **Complexity:** L
 - **Justification:** DOCUMENTED
 - **Requirements and sources:** UML 2.10, AD-10, SM-4; part1_run; entry_window_proposal; plan OD-10
-- **Prerequisites / blocking tasks:** AI-041, AI-044, AI-045, AI-047, AI-007, AI-003
+- **Prerequisites / blocking tasks:** AI-041, AI-044, AI-045, AI-047, AI-007, AI-003. May start once the AI-047 baseline is merged; it does not wait for AI-047 or AI-007 to be DONE (approved by the user, 2026-12-28), because the model needs feedback that only a running Part 1 produces
 - **Inputs:** queue:part1 job
 - **Expected outputs:** part1_run lifecycle; WINDOWS_FOUND / NO_FEASIBLE_WINDOW / ENV_DATA_UNAVAILABLE; proposal, windows, blocked periods; earlier run REPLACED
 - **Files, modules or interfaces:** part1/run (PROPOSED)
