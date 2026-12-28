@@ -2634,7 +2634,7 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 | Status | Proposed |
 | Affects | AI-067 · AI-068 · CT-18 (yard settings and template) · Backend Team (for information) |
 | Decision | ______ |
-| Proposed change | 2026-12-28 · AI-066 · rulings Y1 to Y9 below, each reversible · Reason: DEC-29, CT-11 and the AI-065 mapping don't settle these points, and the solver needs an answer to each · Evidence: `part2/yard/`, `tests/unit/part2/yard/`, `tests/integration/test_yard_job.py` on branch `feature/AI-066-yard-placement-generator` · Impact: AI-067, AI-068, CT-18 · The user accepted Y1 to Y8 on 2026-12-28, to be recorded as Proposed and reversible; Y9 was found during implementation and is not accepted yet · Awaiting: AI Team (owner) |
+| Proposed change | 2026-12-28 · AI-066 · rulings Y1 to Y9 below, each reversible · Reason: DEC-29, CT-11 and the AI-065 mapping don't settle these points, and the solver needs an answer to each · Evidence: `part2/yard/`, `tests/unit/part2/yard/`, `tests/integration/test_yard_job.py` on branch `feature/AI-066-yard-placement-generator` · Impact: AI-067, AI-068, CT-18 · The user accepted Y1 to Y9 on 2026-12-28, to be recorded as Proposed and reversible (Y9, found during implementation, was accepted after the review) · Awaiting: AI Team (owner) |
 
 - **Y1 · Order of the objective.** Place as many containers as possible, then minimise expected re-handles. With the second alone, placing nothing would score best.
 - **Y2 · Only on top.** New containers go above the top taken tier, with every tier below it filled.
@@ -2644,7 +2644,7 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 - **Y6 · Expected calls (AI-065 P8).** `SUBMITTED`, `NEEDS_REVISION`, `PRELIMINARY_APPROVED`, `CUSTOMS_APPROVED`, `ENTRY_WINDOW_CONFIRMED`, `RECOMMENDATION_GENERATED`. Not `PLAN_CANCELLED`: a call that continues returns to `ENTRY_WINDOW_CONFIRMED`.
 - **Y7 · Space kept for expected calls is a hard limit**, as CT-11 says ("kept free"). It is taken from the compatible zones in ETA order, so a confirmed vessel's container can stay unplaced with `NO_CAPACITY`. Giving the confirmed vessel priority would need a DEC-29 and CT-11 change.
 - **Y8 · Template code.** The worker looks up the active `rationale_templates` row with code `YARD_PLACEMENT`. It can fill `{vessel}` and `{etb}`; a template that needs another placeholder fails with `CONFIGURATION_ERROR` until its meaning is agreed.
-- **Y9 · Re-planned calls (new).** After a confirmed re-plan the plan row points at the newer recommendation, so an older yard recommendation has no plan of its own. Its hold stays while the call has a CONFIRMED plan, which also times it, because an accepted placement is still live (CT-11); it ends when that plan is cancelled or completed (DEC-29 rule 5 (a)). A container is held once, by its newest recommendation. A call is never blocked by its own older recommendations.
+- **Y9 · Re-planned calls.** After a confirmed re-plan the plan row points at the newer recommendation, so an older yard recommendation has no plan of its own. Its hold stays while the call has a CONFIRMED plan, which also times it, because an accepted placement is still live (CT-11); it ends when that plan is cancelled or completed (DEC-29 rule 5 (a)). A container is held once, by its newest recommendation. A call is never blocked by its own older recommendations.
 
 **Follow-ups:**
 
