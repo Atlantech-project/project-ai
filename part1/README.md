@@ -16,7 +16,7 @@ AI Part 1, consuming `queue:part1` (enqueued by the Backend at Customs Approval,
 | A4 | Threshold feasibility | MVP |
 | A5 | Under-keel clearance with Barrass squat | MVP |
 | A6 | Uncertainty margin | FUTURE WORK. MVP: zero margin, `confidence` = NULL (DEC-25, Open) |
-| A7 | Demand and peak forecast | MVP: Phase 1 aggregation. DATA-GATED: M3 LightGBM (Phase 2) |
+| A7 | Demand and peak forecast | Cold-start baseline now (Proposed). Intended: the trained model M3, DATA-GATED (AI-007) |
 
 ## A4 threshold feasibility (AI-044)
 
@@ -29,6 +29,25 @@ AI Part 1, consuming `queue:part1` (enqueued by the Backend at Customs Approval,
 - **Reasons:** `LIMIT_EXCEEDED`, or `MISSING_VALUE` when a series with a limit has no reading. Periods are one per reason and type, and may overlap.
 - **Not here:** reading the rows, gap tolerance (DEC-24), windows and persistence (AI-048); UKC (AI-045).
 - **Tests** run on SYNTHETIC data only (`tests/unit/part1/feasibility/`, `tests/fixtures/a4/`). AI-048 is not Done until they also pass on real provider payloads (AI-020) and the real tide (AI-042) (DEC-34).
+
+## A7 demand and peak congestion (AI-047)
+
+`part1/demand` gives expected arrivals and a congestion score from 0 to 1 per slot, and their peak. The score is meant to come from a trained model ([AI-007 task decision](../docs/ref/ATLANTECH_Decisions.md)); until one is approved, a **Proposed** baseline runs behind the same interface.
+
+```python
+length = slot_length(settings)
+scorer = resolve_scorer(connection, store)  # the champion model, or the baseline
+slots = slots_covering(horizon, length)
+context = read_context(connection, slots, as_of=now, exclude_request_id=request_id)
+result = forecast(scorer, slots, context)
+result.peak(windows)  # or result.peak(horizon); None with no windows
+repository.insert_many("demand_forecast_slots", slot_rows(result))
+```
+
+- **Baseline:** `min(1, expected_arrivals_in_slot / ACTIVE_berths)`, stored as `AGGREGATION`. It is a ratio and a model score is a probability, so don't compare them.
+- **Replacing it:** AI-102 passes a `ModelLoader` to `resolve_scorer`. Callers don't change.
+- **A bad model** never fails a run: every slot falls back to the baseline and `demand_model_fallback` is logged.
+- **Feedback:** `common/demand_feedback.py` is the contract for what the loop stores. Its tables don't exist yet (CT-17, Proposed), so nothing is written.
 
 ## Writes
 
