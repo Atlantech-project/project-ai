@@ -1,0 +1,62 @@
+{
+  "_label": "SYNTHETIC: made-up vessel, channel and water values for the AI-045 tests. Not real particulars and not operating limits.",
+  "_method": "Expected values are hand-computed from the Proposed AI-045 formula (V in knots, metres otherwise): F_B = [7.7 + 20(1 - Cb)^2] * B; W_eff = min(W, F_B); S = B*T / (W_eff*H); general squat = Cb * S^0.81 * V^2.08 / 20; open water = Cb*V^2/100; confined = Cb*V^2/50; UKC = H - T - squat. H = channel depth + tide + surge, here depth + 0.70 + 0.30. Thresholds: 1.1, 1.4, 0.10, 0.25, 0.5, 0.85.",
+  "cases": [
+    {
+      "name": "required",
+      "note": "The case the user fixed: F_B 408 > W 300, so W_eff 300; rule 6",
+      "cb": "0.800", "speed_limit_knots": "8.0", "current_knots": "0.00",
+      "beam": "48.00", "draft": "14.00", "width": "300.00", "depth": "16.00",
+      "expected": {"rule": "GENERAL", "effective_width": 300.0, "blockage": 0.131765, "depth_draft_ratio": 1.214286, "squat": 0.585497, "ukc": 2.414503, "warning": false}
+    },
+    {
+      "name": "fb_below_width",
+      "note": "F_B 340 < W 400, so W_eff = F_B; rule 6",
+      "cb": "0.800", "speed_limit_knots": "8.0", "current_knots": "0.00",
+      "beam": "40.00", "draft": "10.00", "width": "400.00", "depth": "10.50",
+      "expected": {"rule": "GENERAL", "effective_width": 340.0, "blockage": 0.102302, "depth_draft_ratio": 1.15, "squat": 0.476972, "ukc": 1.023028, "warning": false}
+    },
+    {
+      "name": "deep_open_water",
+      "note": "H/T 2.08 > 1.4 but S 0.051 < 0.10: rule 4 (/100), not rule 5 (/50)",
+      "cb": "0.700", "speed_limit_knots": "10.0", "current_knots": "0.00",
+      "beam": "32.00", "draft": "12.00", "width": "400.00", "depth": "24.00",
+      "expected": {"rule": "OPEN_WATER", "effective_width": 304.0, "blockage": 0.050526, "depth_draft_ratio": 2.083333, "squat": 0.7, "ukc": 12.3, "warning": false}
+    },
+    {
+      "name": "deep_confined",
+      "note": "H/T 1.5 > 1.4 and S 0.107 >= 0.10: rule 5 (/50) with a warning",
+      "cb": "0.750", "speed_limit_knots": "6.0", "current_knots": "0.00",
+      "beam": "40.00", "draft": "10.00", "width": "250.00", "depth": "14.00",
+      "expected": {"rule": "DEEP_WATER_CONFINED", "effective_width": 250.0, "blockage": 0.106667, "depth_draft_ratio": 1.5, "squat": 0.54, "ukc": 4.46, "warning": true}
+    },
+    {
+      "name": "cb_high",
+      "note": "Cb 0.9 > 0.85: rule 3 (/50) with a warning",
+      "cb": "0.900", "speed_limit_knots": "8.0", "current_knots": "0.00",
+      "beam": "40.00", "draft": "12.00", "width": "300.00", "depth": "13.00",
+      "expected": {"rule": "CB_OUT_OF_RANGE", "effective_width": 300.0, "blockage": 0.114286, "depth_draft_ratio": 1.166667, "squat": 1.152, "ukc": 0.848, "warning": true}
+    },
+    {
+      "name": "cb_low_open",
+      "note": "Cb 0.45 < 0.5 with S 0.038 < 0.10: rule 3 (/50) comes before rule 4 (/100)",
+      "cb": "0.450", "speed_limit_knots": "10.0", "current_knots": "0.00",
+      "beam": "32.00", "draft": "12.00", "width": "400.00", "depth": "24.00",
+      "expected": {"rule": "CB_OUT_OF_RANGE", "effective_width": 400.0, "blockage": 0.0384, "depth_draft_ratio": 2.083333, "squat": 0.9, "ukc": 12.1, "warning": true}
+    },
+    {
+      "name": "blockage_exactly_max",
+      "note": "S exactly 0.25 is not above the maximum: rule 6",
+      "cb": "0.800", "speed_limit_knots": "8.0", "current_knots": "0.00",
+      "beam": "50.00", "draft": "10.00", "width": "160.00", "depth": "11.50",
+      "expected": {"rule": "GENERAL", "effective_width": 160.0, "blockage": 0.25, "depth_draft_ratio": 1.25, "squat": 0.9836, "ukc": 1.5164, "warning": false}
+    },
+    {
+      "name": "current_added",
+      "note": "Speed limit 6 kn plus a 2 kn current (counted as a head current) gives V = 8: same as the required case",
+      "cb": "0.800", "speed_limit_knots": "6.0", "current_knots": "2.00",
+      "beam": "48.00", "draft": "14.00", "width": "300.00", "depth": "16.00",
+      "expected": {"rule": "GENERAL", "effective_width": 300.0, "blockage": 0.131765, "depth_draft_ratio": 1.214286, "squat": 0.585497, "ukc": 2.414503, "warning": false}
+    }
+  ]
+}
