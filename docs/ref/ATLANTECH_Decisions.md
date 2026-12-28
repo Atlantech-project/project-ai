@@ -2625,6 +2625,33 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 - AI-066 cannot run on production data before G-01 (onward vessel), G-02 (tablet recording), G-04 (two-slot representation) and G-05 (dwell value) are delivered; until then it runs on the G-03 demo yard and its results are not fit for production (DEC-29 open item 2).
 - The two keys of P7 are added to `seed-spec.json` and CT-18 by AI-009 or AI-066, with values only from their owners.
 
+### AI-066 · B8 yard placement generator: rulings where DEC-29 and the AI-065 mapping are silent
+
+| | |
+| --- | --- |
+| Source | AI-066 (backlog criteria: "Zero rule violations on scenarios"; "Failure path writes failure_reason"; "chk_tr_* constraints satisfied") · DEC-29 (Closed) · the AI-065 mapping (Approved 2026-11-22) · CT-11 v1.3 (Approved) · CT-17 §8 |
+| Owner | AI Team |
+| Status | Proposed |
+| Affects | AI-067 · AI-068 · CT-18 (yard settings and template) · Backend Team (for information) |
+| Decision | ______ |
+| Proposed change | 2026-12-28 · AI-066 · rulings Y1 to Y9 below, each reversible · Reason: DEC-29, CT-11 and the AI-065 mapping don't settle these points, and the solver needs an answer to each · Evidence: `part2/yard/`, `tests/unit/part2/yard/`, `tests/integration/test_yard_job.py` on branch `feature/AI-066-yard-placement-generator` · Impact: AI-067, AI-068, CT-18 · The user accepted Y1 to Y8 on 2026-12-28, to be recorded as Proposed and reversible; Y9 was found during implementation and is not accepted yet · Awaiting: AI Team (owner) |
+
+- **Y1 · Order of the objective.** Place as many containers as possible, then minimise expected re-handles. With the second alone, placing nothing would score best.
+- **Y2 · Only on top.** New containers go above the top taken tier, with every tier below it filled.
+- **Y3 · No overlap.** Two 40/45 ft stacks can't share a bay of the same row.
+- **Y4 · End of a hold.** A held slot is released when its container is recorded in any slot of the terminal (DEC-29 rules 5 (a) and 11).
+- **Y5 · Unmatched container.** A recorded container with no matching manifest entry closes its stack to new containers, because its departure and vessel aren't known.
+- **Y6 · Expected calls (AI-065 P8).** `SUBMITTED`, `NEEDS_REVISION`, `PRELIMINARY_APPROVED`, `CUSTOMS_APPROVED`, `ENTRY_WINDOW_CONFIRMED`, `RECOMMENDATION_GENERATED`. Not `PLAN_CANCELLED`: a call that continues returns to `ENTRY_WINDOW_CONFIRMED`.
+- **Y7 · Space kept for expected calls is a hard limit**, as CT-11 says ("kept free"). It is taken from the compatible zones in ETA order, so a confirmed vessel's container can stay unplaced with `NO_CAPACITY`. Giving the confirmed vessel priority would need a DEC-29 and CT-11 change.
+- **Y8 · Template code.** The worker looks up the active `rationale_templates` row with code `YARD_PLACEMENT`. It can fill `{vessel}` and `{etb}`; a template that needs another placeholder fails with `CONFIGURATION_ERROR` until its meaning is agreed.
+- **Y9 · Re-planned calls (new).** After a confirmed re-plan the plan row points at the newer recommendation, so an older yard recommendation has no plan of its own. Its hold stays while the call has a CONFIRMED plan, which also times it, because an accepted placement is still live (CT-11); it ends when that plan is cancelled or completed (DEC-29 rule 5 (a)). A container is held once, by its newest recommendation. A call is never blocked by its own older recommendations.
+
+**Follow-ups:**
+
+- Production use still waits for DEC-29 G-01, G-02, G-04 and G-06 (INT-B3), values for the two AI-065 P7 settings (INT-L1, INT-L2), and a yard template.
+- Until the dwell time has a value, every departure is `UNKNOWN`, no re-handle can be expected, and confidence is only the share of containers placed.
+- For the domain owners, with no rule in DEC-29: stacking on out-of-gauge containers, weight order in a stack, and empty reefers (they take a reefer slot and a plug, by the literal rule).
+
 ### AI-020 · Weather and marine adapters: result shape, units, directions, gaps and sea level
 
 | | |
