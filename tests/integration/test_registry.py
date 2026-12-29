@@ -1,7 +1,12 @@
 """Model registry against MySQL (AI-070): the one-champion rule, the champion read, the fallback,
-and register / promote."""
+and registering a version as `w_part3` (DEC-65)."""
 
+import hashlib
+import json
+import threading
+import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -16,9 +21,9 @@ from common.registry import (
     ArtifactStore,
     FallbackReason,
     ModelKey,
+    ModelVersion,
     NoChampion,
     RegistryError,
-    promote,
     read_champion,
     register_version,
     resolve_champion,
@@ -96,22 +101,21 @@ def test_worker_reads_the_champion_or_none(root: Any, worker: WorkerConnection) 
     assert read_champion(worker, ModelKey.M4_DELAY_RISK) is None
 
 
-# --- AI-070 completion: register and promote (write side, blocked on INT-B6 in production) ----
-#
-# No worker account may write `ml_model_versions` until the DEC-08 retraining grants (INT-B6)
-# exist, so these tests write through the test database's own admin account, and one test shows
-# that the real `w_part3` account is refused.
+# --- Registering a version as the real `w_part3` account (DEC-65) ------------------------------
 
-NOW = datetime(2026, 12, 9, 12)  # noqa: DTZ001 - MySQL DATETIME holds UTC without an offset
+
+def _part3(port_db: PortDatabase) -> WorkerConnection:
+    """A `w_part3` session with its own engine: one engine's pool allows only two sessions."""
+    connection = connect_worker(
+        load_env_settings(port_db.worker_env(WorkerPart.PART3), WorkerPart.PART3)
+    )
+    dispose_engines()  # forgets the engine; a session in use stays open
+    return connection
 
 
 @pytest.fixture
-def admin(port_db: PortDatabase, root: Any) -> Iterator[WorkerConnection]:
-    """A session on the test database's admin account, the only one that may register today."""
-    env = port_db.worker_env(WorkerPart.PART3)
-    env["AI_DB_USER_PART3"] = port_db.service.mysql_user
-    env["AI_DB_PASSWORD_PART3"] = port_db.service.mysql_password
-    connection = connect_worker(load_env_settings(env, WorkerPart.PART3))
+def part3(port_db: PortDatabase, root: Any) -> Iterator[WorkerConnection]:
+    connection = _part3(port_db)
     try:
         yield connection
     finally:
@@ -119,14 +123,21 @@ def admin(port_db: PortDatabase, root: Any) -> Iterator[WorkerConnection]:
         connection.close()
 
 
-def _statuses(root: Any) -> list[tuple[int, str, Any, Any]]:
+@pytest.fixture
+def other_part3(port_db: PortDatabase, root: Any) -> Iterator[WorkerConnection]:
+    connection = _part3(port_db)
+    try:
+        yield connection
+    finally:
+        connection.rollback()
+        connection.close()
+
+
+def _rows(root: Any) -> list[dict[str, Any]]:
     root.commit()  # a fresh snapshot
-    with root.cursor() as cursor:
-        cursor.execute(
-            "SELECT version_no, status, deployed_at, retired_at FROM `ml_model_versions`"
-            " ORDER BY version_no"
-        )
-        return [tuple(row) for row in cursor.fetchall()]
+    with root.cursor(pymysql.cursors.DictCursor) as cursor:
+        cursor.execute("SELECT * FROM `ml_model_versions` ORDER BY version_no")
+        return list(cursor.fetchall())
 
 
 def _m2(root: Any) -> int:
@@ -135,90 +146,213 @@ def _m2(root: Any) -> int:
     return model
 
 
-def test_register_writes_the_artefact_its_hash_and_a_challenger(
-    root: Any, admin: WorkerConnection, tmp_path: Path
+def _register(connection: WorkerConnection, store: ArtifactStore, data: bytes) -> ModelVersion:
+    return register_version(connection, ModelKey.M2_SERVICE_TIME, store, data, trained_at=TRAINED)
+
+
+def _wait_until_blocked(root: Any) -> None:
+    """Return once MySQL reports a session waiting for a row lock."""
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        root.commit()
+        with root.cursor() as cursor:
+            cursor.execute(
+                "SELECT COUNT(*) FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'"
+            )
+            if cursor.fetchone()[0]:
+                return
+        time.sleep(0.15)  # innodb_trx is refreshed every 0.1 s
+    pytest.fail("the second registration never waited for the first")
+
+
+def test_part3_registers_challengers_with_their_hash(
+    root: Any, part3: WorkerConnection, tmp_path: Path
 ) -> None:
     _m2(root)
     store = ArtifactStore(tmp_path)
 
-    first = register_version(admin, ModelKey.M2_SERVICE_TIME, store, b"v1", trained_at=TRAINED)
-    second = register_version(admin, ModelKey.M2_SERVICE_TIME, store, b"v2", trained_at=TRAINED)
-    admin.commit()
+    first = _register(part3, store, b"v1")
+    second = register_version(
+        part3,
+        ModelKey.M2_SERVICE_TIME,
+        store,
+        b"v2",
+        trained_at=TRAINED,
+        hyperparameters={"num_leaves": 31},
+        training_window=(datetime(2026, 1, 1), datetime(2026, 10, 1)),  # noqa: DTZ001
+        training_row_count=500,
+    )
+    part3.commit()
 
     assert (first.version_no, first.status, first.deployed_at) == (1, "CHALLENGER", None)
-    assert (second.version_no, second.artifact_path) == (2, "M2_SERVICE_TIME/v2/model.bin")
-    assert store.load(second.artifact_path)[0] == b"v2"
-    assert (tmp_path / "M2_SERVICE_TIME/v2/model.bin.sha256").is_file()
-    assert [(v, s) for v, s, _, _ in _statuses(root)] == [(1, "CHALLENGER"), (2, "CHALLENGER")]
+    rows = _rows(root)
+    assert [r["id"] for r in rows] == [first.id, second.id]
+    for row, version, data in zip(rows, (first, second), (b"v1", b"v2"), strict=True):
+        digest = hashlib.sha256(data).hexdigest()
+        assert row["version_no"] == version.version_no
+        assert (row["status"], row["deployed_at"], row["retired_at"]) == ("CHALLENGER", None, None)
+        assert row["artifact_sha256"] == version.artifact_sha256 == digest
+        assert row["artifact_path"] == version.artifact_path
+        assert store.load(row["artifact_path"], row["artifact_sha256"]) == (data, digest)
+    assert json.loads(rows[1]["hyperparameters"]) == {"num_leaves": 31}
+    assert rows[1]["training_row_count"] == 500
+
+
+def test_registering_leaves_the_champion_unchanged(
+    root: Any, part3: WorkerConnection, tmp_path: Path
+) -> None:
+    model = _m2(root)
+    _version(root, model, 1, "CHAMPION")
+    [before] = _rows(root)
+
+    registered = _register(part3, ArtifactStore(tmp_path), b"new")
+    part3.commit()
+
+    champion, challenger = _rows(root)
+    assert champion == before
+    assert (challenger["version_no"], challenger["status"]) == (2, "CHALLENGER")
+    found = read_champion(part3, ModelKey.M2_SERVICE_TIME)
+    assert found is not None
+    assert found.id == champion["id"] != registered.id
 
 
 def test_register_refuses_a_model_without_its_ml_models_row(
-    admin: WorkerConnection, tmp_path: Path
+    part3: WorkerConnection, tmp_path: Path
 ) -> None:
     with pytest.raises(RegistryError, match="no ml_models row"):
         register_version(
-            admin, ModelKey.M4_DELAY_RISK, ArtifactStore(tmp_path), b"x", trained_at=TRAINED
+            part3, ModelKey.M4_DELAY_RISK, ArtifactStore(tmp_path), b"x", trained_at=TRAINED
         )
     assert not any(tmp_path.iterdir())
 
 
-def test_promote_leaves_exactly_one_champion(
-    root: Any, admin: WorkerConnection, tmp_path: Path
+@pytest.mark.parametrize(("first_commits", "second_gets"), [(True, 2), (False, 1)])
+def test_two_registrations_racing_for_one_number(
+    root: Any,
+    part3: WorkerConnection,
+    other_part3: WorkerConnection,
+    tmp_path: Path,
+    first_commits: bool,
+    second_gets: int,
 ) -> None:
     _m2(root)
     store = ArtifactStore(tmp_path)
-    v1 = register_version(admin, ModelKey.M2_SERVICE_TIME, store, b"v1", trained_at=TRAINED)
-    v2 = register_version(admin, ModelKey.M2_SERVICE_TIME, store, b"v2", trained_at=TRAINED)
-    admin.commit()
+    assert _register(part3, store, b"first").version_no == 1  # written, not committed yet
 
-    promote(admin, ModelKey.M2_SERVICE_TIME, v1.id, now=NOW)
-    admin.commit()
-    assert _statuses(root) == [(1, "CHAMPION", NOW, None), (2, "CHALLENGER", None, None)]
+    with ThreadPoolExecutor(1) as pool:
+        waiting = pool.submit(_register, other_part3, store, b"second")
+        try:
+            _wait_until_blocked(root)
+        finally:
+            if first_commits:
+                part3.commit()
+            else:
+                part3.rollback()  # its file stays behind and must not stop the second one
+        second = waiting.result(timeout=30)
+    other_part3.commit()
 
-    later = datetime(2026, 12, 10, 8)  # noqa: DTZ001
-    promoted = promote(admin, ModelKey.M2_SERVICE_TIME, v2.id, now=later)
-    admin.commit()
-
-    assert (promoted.status, promoted.deployed_at) == ("CHAMPION", later)
-    assert _statuses(root) == [(1, "ARCHIVED", NOW, later), (2, "CHAMPION", later, None)]
-    assert [s for _, s, _, _ in _statuses(root)].count("CHAMPION") == 1
+    assert second.version_no == second_gets
+    assert store.load(second.artifact_path, second.artifact_sha256)[0] == b"second"
+    assert [r["version_no"] for r in _rows(root)] == list(range(1, second_gets + 1))
 
 
-def test_promote_refuses_a_version_that_is_not_a_challenger(
-    root: Any, admin: WorkerConnection, tmp_path: Path
+def test_a_session_with_an_old_snapshot_still_registers(
+    root: Any, part3: WorkerConnection, other_part3: WorkerConnection, tmp_path: Path
 ) -> None:
-    model = _m2(root)
-    champion = _version(root, model, 1, "CHAMPION")
-    rejected = _version(root, model, 2, "REJECTED")
-    root.commit()
+    _m2(root)
+    store = ArtifactStore(tmp_path)
+    assert read_champion(part3, ModelKey.M2_SERVICE_TIME) is None  # its snapshot starts here
+    for data in (b"a", b"b"):
+        _register(other_part3, store, data)
+        other_part3.commit()
 
-    with pytest.raises(RegistryError, match="not a CHALLENGER"):
-        promote(admin, ModelKey.M2_SERVICE_TIME, rejected, now=NOW)
-    with pytest.raises(RegistryError, match="not a CHALLENGER"):
-        promote(admin, ModelKey.M4_DELAY_RISK, champion, now=NOW)
-    admin.rollback()
-    assert [(v, s) for v, s, _, _ in _statuses(root)] == [(1, "CHAMPION"), (2, "REJECTED")]
+    late = _register(part3, store, b"late")
+    part3.commit()
+
+    assert late.version_no == 3
+    assert [r["version_no"] for r in _rows(root)] == [1, 2, 3]
 
 
-def test_the_part3_worker_account_cannot_register_yet(
+def test_four_registrations_at_once_get_four_numbers(
     port_db: PortDatabase, root: Any, tmp_path: Path
 ) -> None:
-    # INT-B6: DEC-08 gives w_part3 no INSERT on ml_model_versions until retraining is built.
+    # Three or more colliding on one number can deadlock. MySQL then rolls one back completely,
+    # and its caller runs the transaction again, as `run` does here.
     _m2(root)
-    settings = load_env_settings(port_db.worker_env(WorkerPart.PART3), WorkerPart.PART3)
-    connection = connect_worker(settings)
+    store = ArtifactStore(tmp_path)
+    sessions = [_part3(port_db) for _ in range(4)]
+    start = threading.Barrier(4)
+
+    def run(index: int) -> ModelVersion:
+        # Every session takes its snapshot before any of them registers.
+        assert read_champion(sessions[index], ModelKey.M2_SERVICE_TIME) is None
+        start.wait(timeout=20)
+        while True:
+            try:
+                version = _register(sessions[index], store, f"model {index}".encode())
+                sessions[index].commit()
+                return version
+            except sa.exc.OperationalError as error:
+                if getattr(error.orig, "args", (None,))[0] != 1213:
+                    raise
+                sessions[index].rollback()
+
     try:
-        with pytest.raises(sa.exc.DBAPIError, match="1142"):
-            register_version(
-                connection,
-                ModelKey.M2_SERVICE_TIME,
-                ArtifactStore(tmp_path),
-                b"x",
-                trained_at=TRAINED,
-            )
+        with ThreadPoolExecutor(4) as pool:
+            versions = list(pool.map(run, range(4)))
     finally:
-        connection.rollback()
-        connection.close()
+        for session in sessions:
+            session.rollback()
+            session.close()
+
+    assert sorted(v.version_no for v in versions) == [1, 2, 3, 4]
+    assert [r["version_no"] for r in _rows(root)] == [1, 2, 3, 4]
+    for index, version in enumerate(versions):
+        stored = store.load(version.artifact_path, version.artifact_sha256)[0]
+        assert stored == f"model {index}".encode()
+
+
+def test_another_database_error_is_not_retried(
+    root: Any, part3: WorkerConnection, tmp_path: Path
+) -> None:
+    _m2(root)
+    with pytest.raises(sa.exc.DBAPIError, match="chk_mlv_version"):
+        register_version(
+            part3,
+            ModelKey.M2_SERVICE_TIME,
+            ArtifactStore(tmp_path),
+            b"x",
+            trained_at=TRAINED,
+            training_row_count=-1,
+        )
+    part3.rollback()
+    assert not any(tmp_path.iterdir())
+    assert _rows(root) == []
+
+
+def test_a_champion_that_does_not_match_its_database_hash_falls_back(
+    root: Any, worker: WorkerConnection, tmp_path: Path
+) -> None:
+    # The file and its sidecar were replaced together, so only the database can tell.
+    model = _m2(root)
+    store = ArtifactStore(tmp_path)
+    store.save("M2_SERVICE_TIME/v1/model.bin", b"replaced")
+    version = seed_row(
+        root,
+        "ml_model_versions",
+        ml_model_id=model,
+        version_no=1,
+        status="CHAMPION",
+        artifact_path="M2_SERVICE_TIME/v1/model.bin",
+        artifact_sha256=hashlib.sha256(b"original").hexdigest(),
+        trained_at=TRAINED,
+        deployed_at=TRAINED,
+    )
+    root.commit()
+
+    result = resolve_champion(worker, ModelKey.M2_SERVICE_TIME, store)
+
+    assert result == NoChampion(ModelKey.M2_SERVICE_TIME, FallbackReason.HASH_MISMATCH, version)
 
 
 def test_a_tampered_champion_falls_back_end_to_end(

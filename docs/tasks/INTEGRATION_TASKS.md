@@ -116,7 +116,7 @@ DEC-30 TR-01 / TR-02 are AI Team values (R8), not an external request.
 | ID | State now | What changed |
 |---|---|---|
 | INT-B6 | **Answered** (DEC-65, Closed 2026-12-09): `w_part3` inserts CHALLENGER rows only; the Backend promotes; no grant on `retraining_runs` yet | As first recorded: a CT-17 Proposed change row (2026-12-09, AI-070): `w_part3` INSERT on `ml_model_versions` and UPDATE (`status`, `deployed_at`, `retired_at`). `register_version` and `promote` are built and tested on the test database's admin account; MySQL refuses `w_part3` (error 1142, tested). Open point for the Backend: DEC-08 says the Backend retires old rows, so it may prefer to run promotion itself, and then `w_part3` needs INSERT only (AI-070 task decision item 6b). `retraining_runs` stays with AI-104 |
-| INT-B7 | **Delivered** (DEC-65): the column is in `schema.sql`; AI-070 does not write it yet | As first recorded: a CT-17 Proposed change row (2026-12-09, AI-070): `artifact_sha256 CHAR(64) NULL` on `ml_model_versions`. Until then the `.sha256` sidecar is verified on every load |
+| INT-B7 | **Delivered** (DEC-65): the column is in `schema.sql`, and `register_version` writes it (`feature/AI-070-dec65-alignment`) | As first recorded: a CT-17 Proposed change row (2026-12-09, AI-070): `artifact_sha256 CHAR(64) NULL` on `ml_model_versions`. Until then the `.sha256` sidecar is verified on every load |
 
 ## Update 2026-12-09 (INT-Q4 delivered; AI-057)
 
@@ -130,7 +130,7 @@ DEC-30 TR-01 / TR-02 are AI Team values (R8), not an external request.
 
 **Question for the Backend Team (drafted, not sent):** Is a BERTH `STARTED` / `DONE` row ever written to `actual_status_updates`, and by whom? `reference-seed.json` has both codes for `BERTH`, but CT-07 allows `STATUS_UPDATE` only for pilot, tug and terminal components (DEC-39). If they are written, what does `reported_at` mean for a berth? If not, which recorded event gives the actual berthing start and end? Needed by AI-071 (`WAIT_TIME`, `WINDOW_ACCURACY`, M2 MAE pairs).
 
-**AI-070 follow-up (separate change, AI Team):** the code does not match DEC-65 (PortHub, Closed 2026-12-09).
+**AI-070 follow-up (separate change, AI Team):** fixed on `feature/AI-070-dec65-alignment`, 2026-12-29. The code did not match DEC-65 (PortHub, Closed 2026-12-09):
 
 - `register_version` sets `status` on INSERT; the `w_part3` column grant excludes it.
 - `register_version` does not write `artifact_sha256`. The local schema has the column since `SETUP-sync-porthub-1d0073a` (2026-12-29).

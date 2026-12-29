@@ -1,5 +1,6 @@
 """Model registry (AI-070): artefact store, hash check, champion read and Phase 1 fallback."""
 
+import hashlib
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
@@ -43,6 +44,7 @@ def _row(version_id: int, version_no: int = 1) -> dict[str, Any]:
         "version_no": version_no,
         "status": "CHAMPION",
         "artifact_path": f"M2_SERVICE_TIME/v{version_no}/model.bin",
+        "artifact_sha256": None,
         "trained_at": TRAINED,
         "deployed_at": TRAINED,
     }
@@ -54,11 +56,13 @@ def _fake_db(monkeypatch: pytest.MonkeyPatch, rows: list[dict[str, Any]]) -> Non
 
 def test_save_then_load_verifies_the_hash(tmp_path: Path) -> None:
     store = ArtifactStore(tmp_path)
-    path = store.path_for(ModelKey.M2_SERVICE_TIME, 3)
+    expected = hashlib.sha256(b"model bytes").hexdigest()
+    path = store.path_for(ModelKey.M2_SERVICE_TIME, 3, expected)
     digest = store.save(path, b"model bytes")
 
-    assert path == "M2_SERVICE_TIME/v3/model.bin"
-    assert (tmp_path / "M2_SERVICE_TIME/v3/model.bin.sha256").read_text().strip() == digest
+    assert digest == expected
+    assert path == f"M2_SERVICE_TIME/v3/model-{digest[:12]}.bin"
+    assert (tmp_path / f"{path}.sha256").read_text().strip() == digest
     assert store.load(path) == (b"model bytes", digest)
 
 
@@ -100,7 +104,7 @@ def test_paths_outside_the_store_are_refused(tmp_path: Path, path: str) -> None:
 
 def test_version_number_must_be_positive(tmp_path: Path) -> None:
     with pytest.raises(ArtifactError):
-        ArtifactStore(tmp_path).path_for(ModelKey.M3_DEMAND_FORECAST, 0)
+        ArtifactStore(tmp_path).path_for(ModelKey.M3_DEMAND_FORECAST, 0, "0" * 64)
 
 
 def test_read_champion_returns_the_row(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -239,6 +243,27 @@ def test_a_sound_champion_is_resolved(monkeypatch: pytest.MonkeyPatch, tmp_path:
     assert (result.version.id, result.artifact, result.sha256) == (7, b"weights", digest)
 
 
+@pytest.mark.parametrize("recorded", [b"weights", b"original"])
+def test_the_database_hash_is_checked_too(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, recorded: bytes
+) -> None:
+    # The sidecar matches the file in both cases; only `artifact_sha256` (DEC-65) can differ.
+    store = ArtifactStore(tmp_path)
+    store.save("M2_SERVICE_TIME/v1/model.bin", b"weights")
+    in_database = hashlib.sha256(recorded).hexdigest()
+    _fake_db(monkeypatch, [{**_row(7), "artifact_sha256": in_database}])
+
+    result = resolve_champion(NO_DB, ModelKey.M2_SERVICE_TIME, store)
+
+    if recorded == b"weights":
+        assert isinstance(result, LoadedModel)
+        assert result.version.artifact_sha256 == in_database
+    else:
+        assert result == NoChampion(ModelKey.M2_SERVICE_TIME, FallbackReason.HASH_MISMATCH, 7)
+        with pytest.raises(ArtifactError, match="artifact_sha256"):
+            load_champion(NO_DB, ModelKey.M2_SERVICE_TIME, store)
+
+
 def test_artifact_errors_carry_their_reason(tmp_path: Path) -> None:
     store = ArtifactStore(tmp_path)
     with pytest.raises(ArtifactError) as missing:
@@ -260,6 +285,28 @@ def test_saving_the_same_bytes_again_is_accepted_without_rewriting(tmp_path: Pat
     assert target.stat().st_mtime_ns == before
     with pytest.raises(ArtifactError, match="already exists"):
         store.save("M2_SERVICE_TIME/v1/model.bin", b"other weights")
+
+
+def test_a_save_that_stopped_halfway_can_be_repeated(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    store = ArtifactStore(tmp_path)
+    write = registry._atomic_write
+    calls: list[Path] = []
+
+    def stops_after_one(target: Path, data: bytes) -> None:
+        if calls:
+            raise OSError("disk gone")
+        calls.append(target)
+        write(target, data)
+
+    monkeypatch.setattr(registry, "_atomic_write", stops_after_one)
+    with pytest.raises(OSError, match="disk gone"):
+        store.save("M2_SERVICE_TIME/v1/model.bin", b"weights")
+    monkeypatch.setattr(registry, "_atomic_write", write)
+
+    digest = store.save("M2_SERVICE_TIME/v1/model.bin", b"weights")
+    assert store.load("M2_SERVICE_TIME/v1/model.bin") == (b"weights", digest)
 
 
 def test_an_unreadable_artefact_falls_back(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -271,7 +271,7 @@ class _Rows:
 
 
 def champion(monkeypatch: pytest.MonkeyPatch, store: ArtifactStore, data: bytes | None) -> None:
-    path = store.path_for(ModelKey.M3_DEMAND_FORECAST, 1)
+    path = store.path_for(ModelKey.M3_DEMAND_FORECAST, 1, "0" * 64)
     if data is not None:
         store.save(path, data)
     row = {
@@ -279,6 +279,7 @@ def champion(monkeypatch: pytest.MonkeyPatch, store: ArtifactStore, data: bytes 
         "version_no": 1,
         "status": "CHAMPION",
         "artifact_path": path,
+        "artifact_sha256": None,
         "trained_at": T0,
         "deployed_at": T0,
     }
