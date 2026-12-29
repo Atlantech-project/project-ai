@@ -340,7 +340,6 @@ GOOD_VALUES: dict[str, object] = {
     "rationale_params": {"a": 1},
     "failure_reason": "x",
     "lifecycle_status": "YARD_REC_GENERATED",
-    "call_sign": "A",
     "flag_state": "EG",
 }
 UPDATE_CASES = [
@@ -348,9 +347,9 @@ UPDATE_CASES = [
     for part, rights in WRITE_RIGHTS.items()
     for table, columns in rights.update.items()
     for column in sorted(columns)
-    # DEC-64: still granted in the pinned CT-15 v1.1, but the repository refuses it (see
-    # test_call_sign_is_never_filled). Remove with the re-pin to CT-15 v1.2.
-    if (table, column) != ("vessels", "call_sign")
+    # Granted since CT-15 v1.4 (INT-B11), but the repository has no method for it until AI-058
+    # adds the guarded REPLACED update. `test_worker_accounts.py` checks the grant itself.
+    if (table, column) != ("recommendations", "status")
 ]
 
 
@@ -397,6 +396,9 @@ def test_every_listed_update_succeeds(
         (WorkerPart.PART3, "drift_measurements", {"notified_at": None}, "isn't a worker's"),
         (WorkerPart.PART3, "drift_measurements", {"is_drifted": 1}, "isn't a worker's"),
         (WorkerPart.PART3, "drift_measurements", {"nope": 1}, "no column"),
+        (WorkerPart.PART3, "ml_model_versions", {"status": "CHAMPION"}, "isn't a worker's"),
+        (WorkerPart.PART3, "ml_model_versions", {"deployed_at": None}, "isn't a worker's"),
+        (WorkerPart.PART3, "ml_model_versions", {"retired_at": None}, "isn't a worker's"),
         (WorkerPart.EDI, "containers", {"container_number": "x"}, "insert_new_containers"),
         (WorkerPart.PART1, "forecast_runs", {"pull_type": "MANUAL"}, "the Backend's"),
         (WorkerPart.PART1, "forecast_runs", {}, "the Backend's"),
@@ -530,7 +532,7 @@ def test_vessel_columns_fill_only_where_null(
 def test_call_sign_is_never_filled(
     worker: WorkerConnection, root: pymysql.connections.Connection[Any], values: dict[str, str]
 ) -> None:
-    """DEC-64: `vessels.call_sign` is Backend-only, even while the grant still lists it."""
+    """DEC-64: `vessels.call_sign` is Backend-only; CT-15 v1.2 took it out of the grant."""
     vessel = seed_row(root, "vessels", call_sign="KEEP")
     repository = WorkerRepository(worker, WorkerPart.EDI)
     with pytest.raises(WriteRefused, match="call_sign"):

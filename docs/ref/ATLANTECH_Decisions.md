@@ -1,6 +1,6 @@
 # ATLANTECH — Decisions, Conflicts and Open Points
 
-This file lists every decision that must be closed before implementation, every conflict between the source documents, and every open point. Each item has a fixed ID from `DEC-01` to `DEC-64`.
+This file lists every decision that must be closed before implementation, every conflict between the source documents, and every open point. Each item has a fixed ID from `DEC-01` to `DEC-65`.
 
 - **Closing task:** has the same ID as the item and belongs to the owner team. It sits in the sprint where the first task that needs the decision starts, and is closed at that sprint's FRR or earlier.
 - **Status:** `Open` needs a decision by its closing sprint. `Closed` is already settled and kept for reference.
@@ -82,6 +82,7 @@ This file lists every decision that must be closed before implementation, every 
 | DEC-62 | Berthing request limits as Backend `port_settings` keys | Backend Team | Closed | P3-G1 |
 | DEC-63 | Server log of mobile sync events and event history by period | Backend Team | Closed | P5-O2 |
 | DEC-64 | BAPLIE auto-match by vessel and carrier voyage | Leads Council | Closed | P3-H2 |
+| DEC-65 | Part 3 model registry: `w_part3` registers versions, the Backend promotes | Backend Team | Closed | DEC-65 |
 
 ## Backend–AI integration decisions
 
@@ -116,12 +117,12 @@ This file lists every decision that must be closed before implementation, every 
 
 | | |
 | --- | --- |
-| Source | D-02 · OD-02 · AIBD-011 · AIBD-013 · AIBD-025 |
+| Source | D-02 · OD-02 · AIBD-011 · AIBD-013 · AIBD-025 · INT-B11 (amendment) |
 | Owner | Backend Team |
 | Status | Closed |
 | Closing task | DEC-02 · Sprint 1 |
-| Affects | P3-I2 · P4-K1 · AI-058 |
-| Decision | Closed (2026-10-27), full text in CT-15 v1.0. Option 1: the Backend creates run rows, writes every request transition, history row and audit entry, and closes old rows (REPLACED, ACTIVE, CONFIRMED, REJECTED); workers insert new rows and complete only their own run (guarded by `status = 'RUNNING'`). `solver_version` is set by the Backend from `port_settings` and overwritten by the worker if different. The yard worker's `lifecycle_status` write is limited to GENERATED / GENERATION_FAILED. |
+| Affects | P3-I2 · P4-K1 · P4-K3 · AI-058 · AI-059 |
+| Decision | Closed (2026-10-27), full text in CT-15 v1.0. Option 1: the Backend creates run rows, writes every request transition, history row and audit entry, and closes old rows (REPLACED, ACTIVE, CONFIRMED, REJECTED); workers insert new rows and complete only their own run (guarded by `status = 'RUNNING'`). `solver_version` is set by the Backend from `port_settings` and overwritten by the worker if different. The yard worker's `lifecycle_status` write is limited to GENERATED / GENERATION_FAILED. **Amended (2026-12-27, INT-B11, option (a), as the AI Team recommended; decided by the Backend lead, AI Team review and Leads Council notice pending):** one exception to "the Backend closes old rows". When `w_part2` writes a new `INITIAL` recommendation for a request that already has a current one, it first sets that one to `REPLACED`, in the same transaction. Only `PENDING_REVIEW` and `MODIFIED_BY_STAFF` may be replaced this way, never `CONFIRMED`. The audit entry stays with the Backend, on C-06. Rules in CT-10 v1.3 and CT-15 v1.4. |
 
 <div dir="rtl">
 
@@ -137,6 +138,12 @@ This file lists every decision that must be closed before implementation, every 
 2. The AI writes everything in its result transaction.
 
 **Recommendation.** Option 1 (agreed). The Backend writes `solver_version` from `port_settings`; the worker overwrites it if different.
+
+**Why the amendment (INT-B11).** `uq_rec_active` allows one current `INITIAL` recommendation per request (`PENDING_REVIEW`, `MODIFIED_BY_STAFF` or `CONFIRMED`). If the Backend replaced the old version only after C-06, the new row could never be inserted, so a regeneration always failed. Options considered:
+
+- (a) `w_part2` replaces the previous version in its result transaction. **Chosen:** a failed or infeasible solve writes nothing, so the previous version stays current (FR-RC-15).
+- (b) The Backend replaces it before it enqueues the solve. A failed solve would leave the request with no current version, against FR-RC-15.
+- (c) A new status outside `active_key` until C-06 is handled. A schema and vocabulary change for the same result.
 
 ### DEC-03 · Location of the shared validation rule sets (override, yard adjustment, BAPLIE correction, window re-check)
 
@@ -226,7 +233,7 @@ This file lists every decision that must be closed before implementation, every 
 | Status | Closed |
 | Closing task | DEC-06 · Sprint 1 |
 | Affects | AI-050 · AI-055 · P4-K1 · P4-K5 |
-| Decision | Closed (2026-10-27): **Option 2** (changed from the earlier Option 1 note). Only the requests listed in the PART2_SOLVE message are variable; every confirmed plan and every other pending recommendation is fixed capacity. Only the previous PENDING_REVIEW version of a solved request becomes REPLACED (by the Backend on C-06). Full rules in CT-10. |
+| Decision | Closed (2026-10-27): **Option 2** (changed from the earlier Option 1 note). Only the requests listed in the PART2_SOLVE message are variable; every confirmed plan and every other pending recommendation is fixed capacity. Only the previous current version of a solved request becomes REPLACED: since 2026-12-27 `PENDING_REVIEW` or `MODIFIED_BY_STAFF`, by `w_part2` in its result transaction (DEC-02 amendment, INT-B11). Full rules in CT-10. |
 
 <div dir="rtl">
 
@@ -271,9 +278,9 @@ This file lists every decision that must be closed before implementation, every 
 
 **Follow-ups (they don't reopen DEC-07):**
 
-- Backend Team: change the `part1_runs.entry_window_proposal_id` comment in the next migration batch (CT-17 §7 row, PS-01), and in the Part 1 result endpoint (P4-J1) return the blocked periods of a NO_FEASIBLE_WINDOW proposal and never offer it for confirmation. Contract rows for CT-14 and CT-17 are Proposed changes awaiting the Backend Team; note in `docs/followups/backend-dec07-followup.md`.
-- Frontend and Mobile Teams: the Part 1 result screen shows "no feasible window" with the blocked periods and their reasons, and no confirm action. Note in `docs/followups/frontend-mobile-dec07-followup.md`.
-- AI Team: AI-048 writes the proposal and blocked periods for NO_FEASIBLE_WINDOW as above and tests it on a scenario.
+- Backend Team: P4-J1 returns the blocked periods of a `NO_FEASIBLE_WINDOW` proposal and never offers it for confirmation. The `part1_runs.entry_window_proposal_id` comment changes in the next migration batch (CT-17 §7).
+- Frontend Team: the Part 1 result screen shows "no feasible window" with the blocked periods and their reasons, and no confirm action (CT-20 v1.1).
+- AI Team: AI-048 writes the proposal and its blocked periods for `NO_FEASIBLE_WINDOW`.
 - AI-007: the NO_FEASIBLE_WINDOW persistence rule (OD-10) is settled by this decision.
 
 ### DEC-08 · Database read source and worker privileges
@@ -285,7 +292,7 @@ This file lists every decision that must be closed before implementation, every 
 | Status | Closed |
 | Closing task | DEC-08 · Sprint 1 |
 | Affects | P3-I5 · AI-013 |
-| Decision | Closed (2026-10-27): Option 1. Workers read from the primary; six accounts (`w_part1`, `w_part2`, `w_yard`, `w_edi`, `w_validate`, `w_part3`); no DELETE, no DDL, column-level UPDATE on tables a worker does not own; no `audit_logs` access (the Backend writes all audit entries on C-06). Rule: **workers insert new rows; the Backend retires old ones** (REPLACED / ACTIVE transitions). Full matrix under "Final grants" below. The Backend writes the grants script. |
+| Decision | Closed (2026-10-27): Option 1. Workers read from the primary; six accounts (`w_part1`, `w_part2`, `w_yard`, `w_edi`, `w_validate`, `w_part3`); no DELETE, no DDL, column-level UPDATE on tables a worker does not own; no `audit_logs` access (the Backend writes all audit entries on C-06). Rule: **workers insert new rows; the Backend retires old ones** (REPLACED / ACTIVE transitions), with one exception for `recommendations` (DEC-02 amendment, 2026-12-27). Full matrix under "Final grants" below. The Backend writes the grants script. |
 
 <div dir="rtl">
 
@@ -307,13 +314,15 @@ This file lists every decision that must be closed before implementation, every 
 | Account | Queue / trigger | INSERT | UPDATE (columns) |
 | --- | --- | --- | --- |
 | `w_part1` | `queue:part1` + Part 1 scheduler (weather pull, daily tide, demand forecast) | `entry_window_proposals` · `feasible_windows` · `blocked_periods` · `forecast_runs` (SCHEDULED / ON_DEMAND) · `environment_forecast_points` · `tide_prediction_runs` · `tide_prediction_points` · `demand_forecast_slots` | `part1_runs` (`status`, `outcome`, `retry_count`, `entry_window_proposal_id`, `started_at`, `finished_at`) on its own run only |
-| `w_part2` | `queue:part2` | `solver_run_model_versions` · `recommendations` · `recommendation_options` · `recommendation_option_tugs` · `recommendation_rationale_factors` | `solver_runs` (`status`, `objective_value`, `solve_time_ms`, `solver_version`, `result_detail`, `started_at`, `finished_at`) |
+| `w_part2` | `queue:part2` | `solver_run_model_versions` · `recommendations` · `recommendation_options` · `recommendation_option_tugs` · `recommendation_rationale_factors` | `solver_runs` (`status`, `objective_value`, `solve_time_ms`, `solver_version`, `result_detail`, `started_at`, `finished_at`) · `recommendations` (`status`, only to `REPLACED`; DEC-02 amendment, INT-B11) |
 | `w_yard` | `queue:yard` | `yard_placement_items` | `yard_runs` (`status`, `outcome`, `error_category`, `result_detail`, `worker_version`, `started_at`, `finished_at`) · `terminal_recommendations` (`lifecycle_status`, `confidence`, `rationale_template_id`, `rationale_params`, `failure_reason`) |
 | `w_edi` | `queue:edi` (parse and BAPLIE correction) | `baplie_parse_issues` · `containers` (new numbers only) · `container_manifest_entries` | `baplie_parse_runs` (`status`, `outcome`, `error_category`, `retry_count`, `container_count`, `result_detail`, `worker_version`, `started_at`, `finished_at`) · `baplie_files` (`parse_status`, `staged_payload`) · `vessels` (`flag_state`, only when NULL; `call_sign` removed by DEC-64) |
 | `w_validate` | `queue:validate` (override and yard-adjustment validation) | — | — |
-| `w_part3` | Part 3 scheduler (host per DEC-31) | `evaluation_metrics` · `drift_measurements` | — |
+| `w_part3` | Part 3 scheduler (host per DEC-31) | `evaluation_metrics` · `drift_measurements` · `ml_model_versions` (column-level, no `status`, `deployed_at`, `retired_at`: CHALLENGER rows only, DEC-65) | — |
 
 **Update 2026-10-28:** `retry_count` added to `w_edi` on `baplie_parse_runs` so the grants match CT-15 v1.1, which lists it among the AI columns (backend `feature/CT-15-edi-retry-count`). The full matrix, generated from the grants script, is `contracts/ai/table-ownership.md` (CT-15 output).
+
+**Update 2026-12-27:** `w_part2` gets UPDATE on `recommendations.status` (INT-B11). MySQL limits the column, not the value: that the worker writes only `REPLACED`, and only over `PENDING_REVIEW` or `MODIFIED_BY_STAFF`, is a CT-15 rule that the worker's guarded UPDATE keeps.
 
 **Read grants (all accounts):** SELECT on every port table, except: `users` column-level (`id`, `name`, `is_active`); `license_states` column-level (`mode`, `read_only_reason`); no access to `audit_logs`, `notification_logs`, `user_devices`, `recommendation_reviews` or the SaaS database.
 
@@ -321,11 +330,11 @@ This file lists every decision that must be closed before implementation, every 
 
 - `baplie_files.status` (new file → ACTIVE, previous ACTIVE → REPLACED) on C-06 with PARSED.
 - The previous `part1_runs` → REPLACED when a new run is enqueued (same as `yard_runs` in CT-11).
-- The previous `entry_window_proposals` → REPLACED on C-06 when a new proposal was produced (same as recommendations in CT-10).
+- The previous `entry_window_proposals` → REPLACED on C-06 when a new proposal was produced.
 - Every `audit_logs` entry, on C-06.
 - Marking stale RUNNING runs as FAILED (sweeper, P3-I2).
 
-**Not in the grants now:** `terminal_recommendations` TIMING / STORAGE_ALLOCATION and `storage_allocation_items` (out of MVP, DEC-55); Part 3 retraining tables (`ml_model_versions`, `retraining_runs`) until retraining is built. Both are added through CT-17.
+**Not in the grants now:** `terminal_recommendations` TIMING / STORAGE_ALLOCATION and `storage_allocation_items` (out of MVP, DEC-55); `retraining_runs` until retraining is built (`ml_model_versions` INSERT was granted to `w_part3` by DEC-65; promotion stays with the Backend). Both are added through CT-17.
 
 **Worker health:** each worker writes a Redis key `worker:{name}:heartbeat` (timestamp, version, queue depth; TTL 60 s). No DB grant is needed.
 
@@ -2087,6 +2096,32 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 3. Vessel + voyage, then ETA as a tie-breaker, then the vessel's only open request.
 
 **Recommendation.** Option 1: the voyage is required in `TDT` and present in every sample, the ETA is optional and often empty, and terminal systems key a vessel call on vessel + voyage. Option 3 adds steps that only help when a vessel has two open requests with one voyage, which (2) forbids.
+
+### DEC-65 · Part 3 model registry: `w_part3` registers versions, the Backend promotes
+
+| | |
+| --- | --- |
+| Source | AI Team request on AI-070 (Rashwan, 2026-12-09): INT-B6, INT-B7 · DEC-08 · CT-15 · CT-17 |
+| Owner | Backend Team |
+| Status | Closed |
+| Closing task | DEC-65 (backend) |
+| Affects | DEC-08 (grants) · CT-15 (v1.3) · CT-17 (`ml_model_versions.artifact_sha256`) · AI-070 · AI-101 · AI-103 · AI-105 · AIBD-027 · FR-LM-06 |
+| Decision | Closed (2026-12-09): Option B, as the AI Team recommended. (1) `w_part3` gets a column-level INSERT on `ml_model_versions` (`ml_model_id`, `version_no`, `hyperparameters`, `training_window_start`, `training_window_end`, `training_row_count`, `artifact_path`, `artifact_sha256`, `trained_at`) and registers a new trained version, which always takes the default status `CHALLENGER`. It cannot set `status`, `deployed_at` or `retired_at` and gets no UPDATE there, so it cannot insert or make a CHAMPION. (2) The Backend promotes a version to `CHAMPION` and archives the previous one (`ARCHIVED`, `retired_at`) in one transaction, after a human review. This is built with the retraining review (AIBD-027, FR-LM-06, post-MVP); until then the CHAMPION comes from the seed. (3) New nullable column `ml_model_versions.artifact_sha256` CHAR(64), lower-case hex (`chk_mlv_sha256`), written by the worker on INSERT. (4) Phase 1 rule-based methods get no version rows; the Backend does not rely on them. `retraining_runs` stays out of the worker grants until retraining is built. |
+
+<div dir="rtl">
+
+**القصة.** فريق الـ AI خلّص تحميل الموديل الشغّال (CHAMPION) في AI-070. لكن بعد إعادة التدريب، مفيش طريقة يسجّلوا بيها نسخة جديدة، لأن `w_part3` ملوش أي صلاحية كتابة على `ml_model_versions` (DEC-08 أجّلها لحد ما إعادة التدريب تتبني). وكمان محتاجين نحدد مين اللي يرقّي النسخة لـ CHAMPION.
+
+</div>
+
+**Topic.** Retraining (AI-101, AI-103, AI-105) must record new model versions, and someone must promote one to CHAMPION. DEC-08 left Part 3 retraining tables out of the worker grants until retraining is built. Promotion must archive the old CHAMPION and set the new one in one transaction (`champion_key` is unique per model; `chk_mlv_champion_deployed` needs `deployed_at`).
+
+**Options:**
+
+1. Option A: `w_part3` inserts and promotes (INSERT plus UPDATE on `status`, `deployed_at`, `retired_at`). Needs a written exception to DEC-08, and the human review must be enforced in the worker.
+2. Option B: `w_part3` inserts CHALLENGER rows only; the Backend promotes after a human review. Fits DEC-08 ("workers insert new rows; the Backend retires old ones").
+
+**Recommendation.** Option B (AI Team and Backend), plus the optional `artifact_sha256` column so the artefact hash lives in the database instead of a sidecar file only.
 
 ## AI task decisions
 

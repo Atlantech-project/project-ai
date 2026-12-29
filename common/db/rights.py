@@ -68,7 +68,10 @@ WRITE_RIGHTS: Final[Mapping[WorkerPart, WriteRights]] = {
                     "started_at",
                     "finished_at",
                 }
-            )
+            ),
+            # Only to REPLACED, on the previous version of a re-solved request (CT-10 v1.3).
+            # MySQL limits the column, not the value.
+            "recommendations": frozenset({"status"}),
         },
         run_table="solver_runs",
     ),
@@ -116,17 +119,22 @@ WRITE_RIGHTS: Final[Mapping[WorkerPart, WriteRights]] = {
                 }
             ),
             "baplie_files": frozenset({"parse_status", "staged_payload"}),
-            "vessels": frozenset({"call_sign", "flag_state"}),
+            "vessels": frozenset({"flag_state"}),
         },
         run_table="baplie_parse_runs",
     ),
     WorkerPart.VALIDATE: WriteRights(),
-    WorkerPart.PART3: WriteRights(insert=frozenset({"evaluation_metrics", "drift_measurements"})),
+    WorkerPart.PART3: WriteRights(
+        insert=frozenset({"evaluation_metrics", "drift_measurements", "ml_model_versions"})
+    ),
 }
 
-# A table-level INSERT grant can't exclude a column, so these rules are only enforced here.
+# A table-level INSERT grant can't exclude a column, so most of these rules are only enforced here.
 BACKEND_ONLY_COLUMNS: Final[Mapping[str, frozenset[str]]] = {
     "drift_measurements": frozenset({"notified_at"}),  # CT-17 §7
+    # DEC-65: a new version is always a CHALLENGER and the Backend promotes. The grant is
+    # column-level here, so MySQL refuses these too.
+    "ml_model_versions": frozenset({"status", "deployed_at", "retired_at"}),
     # CT-15: the Backend owns "the confirm / reject columns".
     "entry_window_proposals": frozenset(
         {

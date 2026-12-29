@@ -171,6 +171,7 @@ def _draw_vessel(
         "beam": _money(beam),
         "max_draft": _money(max_draft),
         "net_tonnage": round(_gross_tonnage(loa, beam, max_draft) * 0.6),
+        "call_sign": f"SYN{number:06d}",
     }
 
 

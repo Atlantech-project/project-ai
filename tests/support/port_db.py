@@ -53,7 +53,8 @@ class Ownership:
 
     readable: Mapping[str, frozenset[str] | None]
     hidden: frozenset[str]
-    inserts: Mapping[str, frozenset[str]]
+    # Per account: table -> the columns INSERT is limited to, or None for the whole table.
+    inserts: Mapping[str, Mapping[str, frozenset[str] | None]]
     updates: Mapping[str, Mapping[str, frozenset[str]]]
 
 
@@ -79,11 +80,14 @@ def parse_ownership(text: str) -> Ownership:
                 raise ValueError(f"unknown read rule for {table}: {row[-1]}")
             readable[table] = None if limited is None else frozenset(limited[1].split(", "))
     hidden = frozenset(row[0].strip("`") for row in _rows(_section(text, 4)))
-    inserts: dict[str, frozenset[str]] = {}
+    inserts: dict[str, dict[str, frozenset[str] | None]] = {}
     updates: dict[str, dict[str, frozenset[str]]] = {}
     for row in _rows(_section(text, 5)):
         account = re.findall(r"`(\w+)`", row[0])[0]
-        inserts[account] = frozenset(re.findall(r"`(\w+)`", row[2]))
+        inserts[account] = {
+            table: frozenset(columns.split(", ")) if columns else None
+            for table, columns in re.findall(r"`(\w+)`(?: \(columns: ([^)]+)\))?", row[2])
+        }
         updates[account] = {
             table: frozenset(columns.split(", "))
             for table, columns in re.findall(r"`(\w+)` \(([^)]+)\)", row[3])
@@ -99,8 +103,8 @@ def expected_role_grants(ownership: Ownership, user: str) -> dict[str, Privilege
     expected: dict[str, Privileges] = {
         table: {"SELECT": columns} for table, columns in ownership.readable.items()
     }
-    for table in ownership.inserts[user]:
-        expected[table]["INSERT"] = None
+    for table, limit in ownership.inserts[user].items():
+        expected[table]["INSERT"] = limit
     for table, columns in ownership.updates[user].items():
         expected[table]["UPDATE"] = columns
     return expected

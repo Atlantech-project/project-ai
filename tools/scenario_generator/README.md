@@ -36,6 +36,7 @@ These are assumptions, not data from any real port (also in each file's metadata
 | Per-type bounds | LOA in m low–high (mode); beam as a share of LOA; max draft in m low–high (mode). GENERAL_CARGO 90–200 (140), 0.15–0.18, 5–10 (7.5). CONTAINER 150–400 (300), 0.14–0.16, 8–16 (13). BULK_CARRIER 150–290 (220), 0.15–0.17, 9–17 (13). TANKER 120–250 (180), 0.15–0.17, 7–14 (10). Net tonnage = 0.6 × GT. |
 | Fit | Vessel-to-berth fit is **not** guaranteed: a vessel's LOA or draft can exceed every berth, or the 16 m channel. Feasibility tests must filter or expect that. |
 | IMO numbers | Random, unique, with a deliberately wrong check digit. |
+| Call signs | `SYN` and the vessel number in six digits, for example `SYN000001`. Not assigned call signs. |
 | Requests | Source EXTERNAL through one synthetic external system; status SUBMITTED. Container vessels ask for CONTAINER terminals, the others for NON_CONTAINER ones. |
 | Tugboats | 12 (reference) or 3 (minimum); 40–80 tonnes bollard pull; all AVAILABLE. |
 | Channel | One, depth 16 m, width 250 m, 10 knots, datum LAT, 4 waypoints. |

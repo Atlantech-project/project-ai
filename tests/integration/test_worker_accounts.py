@@ -33,6 +33,8 @@ PARTS = list(ACCOUNTS)
 # Laravel framework tables no worker can read; the ninth, `personal_access_tokens` (Sanctum mobile
 # tokens), came with PortHub schema.sql at d55a263.
 LARAVEL_TABLES = 9
+# The Backend's outbox of AI jobs, which the matrix doesn't list ("Backend only; no worker grant").
+BACKEND_OUTBOX = "ai_job_dispatches"
 
 
 @dataclass(frozen=True)
@@ -92,12 +94,32 @@ def _allowed(connection: WorkerConnection, sql: str, refused: set[int] = _REFUSE
     return True
 
 
-def _rights(connection: WorkerConnection, schema: SchemaFacts) -> dict[str, dict[str, Any]]:
+def _insertable(
+    connection: WorkerConnection, table: str, plain: list[str], limit: frozenset[str] | None
+) -> set[str]:
+    """The columns an INSERT may name. `limit` is the matrix's column list, None without one."""
+
+    def may_insert(columns: set[str] | frozenset[str]) -> bool:
+        names = ", ".join(f"`{c}`" for c in plain if c in columns)
+        return _allowed(
+            connection,
+            f"INSERT INTO `{table}` ({names}) SELECT {names} FROM `{table}` WHERE 1 = 0",  # noqa: S608
+        )
+
+    if limit is None:
+        return set(plain) if may_insert(set(plain)) else set()
+    return {column for column in plain if may_insert(limit | {column})}
+
+
+def _rights(
+    connection: WorkerConnection,
+    schema: SchemaFacts,
+    limits: Mapping[str, frozenset[str] | None],
+) -> dict[str, dict[str, Any]]:
     """What the server really allows this account, on every table and column."""
     actual: dict[str, dict[str, Any]] = {}
     for table, columns in schema.columns.items():
         plain = [c for c in columns if c not in schema.generated[table]]
-        names = ", ".join(f"`{c}`" for c in plain)
         actual[table] = {
             "select": {
                 c
@@ -109,10 +131,7 @@ def _rights(connection: WorkerConnection, schema: SchemaFacts) -> dict[str, dict
                 for c in plain
                 if _allowed(connection, f"UPDATE `{table}` SET `{c}` = NULL WHERE 1 = 0")  # noqa: S608
             },
-            "insert": _allowed(
-                connection,
-                f"INSERT INTO `{table}` ({names}) SELECT {names} FROM `{table}` WHERE 1 = 0",  # noqa: S608
-            ),
+            "insert": _insertable(connection, table, plain, limits.get(table)),
             "delete": _allowed(connection, f"DELETE FROM `{table}` WHERE 1 = 0"),  # noqa: S608
         }
     return actual
@@ -126,10 +145,14 @@ def _expected(user: str, schema: SchemaFacts, ownership: Ownership) -> dict[str,
             select: set[str] = set()
         else:
             select = set(columns) if limit is None else set(limit)
+        insert: set[str] = set()
+        if table in ownership.inserts[user]:
+            limited = ownership.inserts[user][table]
+            insert = set(columns) - schema.generated[table] if limited is None else set(limited)
         expected[table] = {
             "select": select,
             "update": set(ownership.updates[user].get(table, frozenset())),
-            "insert": table in ownership.inserts[user],
+            "insert": insert,
             "delete": False,
         }
     return expected
@@ -167,10 +190,11 @@ def test_each_account_holds_only_its_role(part: WorkerPart, port_db: PortDatabas
 def test_the_schema_has_the_tables_the_matrix_expects(
     schema: SchemaFacts, ownership: Ownership
 ) -> None:
-    assert len(schema.columns) == 101
+    assert len(schema.columns) == 102
     hidden_by_grant = set(schema.columns) - set(ownership.readable)
     assert ownership.hidden <= hidden_by_grant
-    assert len(hidden_by_grant) == len(ownership.hidden) + LARAVEL_TABLES
+    assert BACKEND_OUTBOX in hidden_by_grant
+    assert len(hidden_by_grant) == len(ownership.hidden) + LARAVEL_TABLES + 1
     assert set(ownership.readable) <= set(schema.columns)
 
 
@@ -250,7 +274,7 @@ def test_the_server_allows_exactly_the_published_matrix(
     ownership: Ownership,
 ) -> None:
     user = ACCOUNTS[request.node.callspec.params["account"]][0]
-    actual = _rights(account, schema)
+    actual = _rights(account, schema, ownership.inserts[user])
     expected = _expected(user, schema, ownership)
     differences = {
         (table, right): (actual[table][right], expected[table][right])

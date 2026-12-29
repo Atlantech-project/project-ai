@@ -10,12 +10,13 @@
       "Per-type bounds (LOA in m as low-high with mode; beam as a share of LOA; max draft in m as low-high with mode): GENERAL_CARGO 90-200 mode 140, 0.15-0.18, 5-10 mode 7.5; CONTAINER 150-400 mode 300, 0.14-0.16, 8-16 mode 13; BULK_CARRIER 150-290 mode 220, 0.15-0.17, 9-17 mode 13; TANKER 120-250 mode 180, 0.15-0.17, 7-14 mode 10. Net tonnage = 0.6 x GT.",
       "Vessel-to-berth fit is not guaranteed: a vessel's LOA or draft can exceed every berth or the channel depth. Feasibility tests must filter or expect that.",
       "IMO numbers are random, unique seven-digit numbers whose check digit is deliberately wrong, so none can be a real ship.",
+      "Call signs are SYN and the vessel number in six digits; they are not assigned call signs.",
       "Exact bytes depend on Python's random module (3.14 here); a Python upgrade can change them, and the samples are then regenerated from the register.",
       "Requests: source EXTERNAL through one synthetic external system, status SUBMITTED. Container vessels request CONTAINER terminals; other vessels request NON_CONTAINER ones.",
       "Tugboats: 12 at reference scale, 3 at minimum; 40-80 tonnes bollard pull, all AVAILABLE.",
       "One navigation channel (depth 16 m, width 250 m, 10 knots, datum LAT) with 4 waypoints.",
       "The port is at latitude 0, longitude 0 with no UN/LOCODE. Time zone is Africa/Cairo.",
-      "Not generated: users, tides, weather, pilots, tug masters, containers, BAPLIE data, recommendations. The schema copy is docs/ref/db/schema.sql (PortHub b4d2deb)."
+      "Not generated: users, tides, weather, pilots, tug masters, containers, BAPLIE data, recommendations. The schema copy is docs/ref/db/schema.sql (PortHub 1d0073a)."
     ],
     "counts": {
       "berth_terminals": 5,
@@ -31,7 +32,7 @@
       "vessels": 28
     },
     "days": 7,
-    "generator_version": "1",
+    "generator_version": "2",
     "label": "SYNTHETIC - generated test data, not operational data",
     "seed": 1,
     "size": "minimum",
@@ -628,6 +629,7 @@
     "vessels": [
       {
         "beam": "50.04",
+        "call_sign": "SYN000001",
         "id": 1,
         "imo_number": "4328499",
         "loa": "329.61",
@@ -638,6 +640,7 @@
       },
       {
         "beam": "41.70",
+        "call_sign": "SYN000002",
         "id": 2,
         "imo_number": "3420815",
         "loa": "278.14",
@@ -648,6 +651,7 @@
       },
       {
         "beam": "56.13",
+        "call_sign": "SYN000003",
         "id": 3,
         "imo_number": "7599249",
         "loa": "354.25",
@@ -658,6 +662,7 @@
       },
       {
         "beam": "45.74",
+        "call_sign": "SYN000004",
         "id": 4,
         "imo_number": "8028662",
         "loa": "287.04",
@@ -668,6 +673,7 @@
       },
       {
         "beam": "42.01",
+        "call_sign": "SYN000005",
         "id": 5,
         "imo_number": "9361387",
         "loa": "298.62",
@@ -678,6 +684,7 @@
       },
       {
         "beam": "40.66",
+        "call_sign": "SYN000006",
         "id": 6,
         "imo_number": "1455996",
         "loa": "271.44",
@@ -688,6 +695,7 @@
       },
       {
         "beam": "33.97",
+        "call_sign": "SYN000007",
         "id": 7,
         "imo_number": "6749743",
         "loa": "242.25",
@@ -698,6 +706,7 @@
       },
       {
         "beam": "40.89",
+        "call_sign": "SYN000008",
         "id": 8,
         "imo_number": "8648316",
         "loa": "281.22",
@@ -708,6 +717,7 @@
       },
       {
         "beam": "39.01",
+        "call_sign": "SYN000009",
         "id": 9,
         "imo_number": "6976872",
         "loa": "276.41",
@@ -718,6 +728,7 @@
       },
       {
         "beam": "39.79",
+        "call_sign": "SYN000010",
         "id": 10,
         "imo_number": "7422021",
         "loa": "263.92",
@@ -728,6 +739,7 @@
       },
       {
         "beam": "42.18",
+        "call_sign": "SYN000011",
         "id": 11,
         "imo_number": "6777959",
         "loa": "293.71",
@@ -738,6 +750,7 @@
       },
       {
         "beam": "46.66",
+        "call_sign": "SYN000012",
         "id": 12,
         "imo_number": "7551520",
         "loa": "321.83",
@@ -748,6 +761,7 @@
       },
       {
         "beam": "46.98",
+        "call_sign": "SYN000013",
         "id": 13,
         "imo_number": "5967841",
         "loa": "315.09",
@@ -758,6 +772,7 @@
       },
       {
         "beam": "36.04",
+        "call_sign": "SYN000014",
         "id": 14,
         "imo_number": "3192473",
         "loa": "248.44",
@@ -768,6 +783,7 @@
       },
       {
         "beam": "29.67",
+        "call_sign": "SYN000015",
         "id": 15,
         "imo_number": "6309039",
         "loa": "186.40",
@@ -778,6 +794,7 @@
       },
       {
         "beam": "43.48",
+        "call_sign": "SYN000016",
         "id": 16,
         "imo_number": "1616409",
         "loa": "296.95",
@@ -788,6 +805,7 @@
       },
       {
         "beam": "49.79",
+        "call_sign": "SYN000017",
         "id": 17,
         "imo_number": "8799741",
         "loa": "340.53",
@@ -798,6 +816,7 @@
       },
       {
         "beam": "51.44",
+        "call_sign": "SYN000018",
         "id": 18,
         "imo_number": "6979823",
         "loa": "338.87",
@@ -808,6 +827,7 @@
       },
       {
         "beam": "36.50",
+        "call_sign": "SYN000019",
         "id": 19,
         "imo_number": "3035482",
         "loa": "237.84",
@@ -818,6 +838,7 @@
       },
       {
         "beam": "41.00",
+        "call_sign": "SYN000020",
         "id": 20,
         "imo_number": "1189715",
         "loa": "260.46",
@@ -828,6 +849,7 @@
       },
       {
         "beam": "32.87",
+        "call_sign": "SYN000021",
         "id": 21,
         "imo_number": "2010886",
         "loa": "221.19",
@@ -838,6 +860,7 @@
       },
       {
         "beam": "34.53",
+        "call_sign": "SYN000022",
         "id": 22,
         "imo_number": "4483728",
         "loa": "229.03",
@@ -848,6 +871,7 @@
       },
       {
         "beam": "38.75",
+        "call_sign": "SYN000023",
         "id": 23,
         "imo_number": "8498457",
         "loa": "243.91",
@@ -858,6 +882,7 @@
       },
       {
         "beam": "43.06",
+        "call_sign": "SYN000024",
         "id": 24,
         "imo_number": "2310900",
         "loa": "269.41",
@@ -868,6 +893,7 @@
       },
       {
         "beam": "47.03",
+        "call_sign": "SYN000025",
         "id": 25,
         "imo_number": "4099096",
         "loa": "295.68",
@@ -878,6 +904,7 @@
       },
       {
         "beam": "27.93",
+        "call_sign": "SYN000026",
         "id": 26,
         "imo_number": "1152541",
         "loa": "191.42",
@@ -888,6 +915,7 @@
       },
       {
         "beam": "42.73",
+        "call_sign": "SYN000027",
         "id": 27,
         "imo_number": "8139643",
         "loa": "298.34",
@@ -898,6 +926,7 @@
       },
       {
         "beam": "49.85",
+        "call_sign": "SYN000028",
         "id": 28,
         "imo_number": "6769366",
         "loa": "330.45",

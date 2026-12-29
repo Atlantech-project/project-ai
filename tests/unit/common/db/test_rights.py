@@ -4,7 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from common.db.rights import WRITE_RIGHTS
+from common.config import WorkerPart
+from common.db.rights import BACKEND_ONLY_COLUMNS, WRITE_RIGHTS
+from common.db.tables import metadata
 from tests.support.port_db import (
     ACCOUNTS,
     MANIFEST_PATH,
@@ -56,8 +58,24 @@ def test_the_rights_table_equals_the_published_matrix(part: object) -> None:
     ownership = load_ownership()
     account = ACCOUNTS[part][0]  # type: ignore[index]
     rights = WRITE_RIGHTS[part]  # type: ignore[index]
-    assert rights.insert == ownership.inserts[account]
+    assert rights.insert == set(ownership.inserts[account])
     assert dict(rights.update) == dict(ownership.updates[account])
+
+
+def test_a_column_limited_insert_leaves_out_exactly_the_refused_columns() -> None:
+    """DEC-65: `w_part3` registers a version but can't choose its status, so it is a CHALLENGER."""
+    limits = {
+        (part, table): columns
+        for part, (account, _role) in ACCOUNTS.items()
+        for table, columns in load_ownership().inserts[account].items()
+        if columns is not None
+    }
+    assert set(limits) == {(WorkerPart.PART3, "ml_model_versions")}
+    for (_part, name), columns in limits.items():
+        table = metadata.tables[name]
+        generated = {column.name for column in table.c if column.info.get("generated")}
+        assert columns == set(table.c.keys()) - {"id"} - generated - BACKEND_ONLY_COLUMNS[name]
+    assert BACKEND_ONLY_COLUMNS["ml_model_versions"] == {"status", "deployed_at", "retired_at"}
 
 
 def test_the_parser_reads_every_section() -> None:
@@ -73,8 +91,26 @@ def test_the_parser_reads_every_section() -> None:
         "user_devices",
     }
     assert set(ownership.inserts) == {user for user, _role in ACCOUNTS.values()}
-    assert ownership.inserts["w_validate"] == frozenset()
-    assert ownership.updates["w_edi"]["vessels"] == {"call_sign", "flag_state"}
+    assert ownership.inserts["w_validate"] == {}
+    assert ownership.inserts["w_part3"] == {
+        "evaluation_metrics": None,
+        "drift_measurements": None,
+        "ml_model_versions": frozenset(
+            {
+                "ml_model_id",
+                "version_no",
+                "hyperparameters",
+                "training_window_start",
+                "training_window_end",
+                "training_row_count",
+                "artifact_path",
+                "artifact_sha256",
+                "trained_at",
+            }
+        ),
+    }
+    assert ownership.updates["w_edi"]["vessels"] == {"flag_state"}
+    assert ownership.updates["w_part2"]["recommendations"] == {"status"}
 
 
 def test_the_parser_refuses_an_unknown_read_rule() -> None:
@@ -137,4 +173,4 @@ def test_the_matrix_gives_each_role_its_expected_grants() -> None:
     assert expected["users"] == {"SELECT": frozenset({"id", "name", "is_active"})}
     assert "audit_logs" not in expected
     edi = expected_role_grants(ownership, "w_edi")
-    assert edi["vessels"] == {"SELECT": None, "UPDATE": frozenset({"call_sign", "flag_state"})}
+    assert edi["vessels"] == {"SELECT": None, "UPDATE": frozenset({"flag_state"})}
