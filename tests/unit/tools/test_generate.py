@@ -108,6 +108,14 @@ def test_no_vessel_has_a_valid_imo_check_digit() -> None:
     assert not any(imo_check_digit_is_valid(str(v["imo_number"])) for v in tables["vessels"])
 
 
+def test_every_vessel_has_a_unique_synthetic_call_sign() -> None:
+    # vessels.call_sign is required since DEC-64 and holds 10 characters.
+    for size in ScenarioSize:
+        signs = [str(v["call_sign"]) for v in _scenario(size, seed=6).tables["vessels"]]
+        assert all(re.fullmatch(r"SYN[0-9]{6}", sign) for sign in signs)
+        assert len(set(signs)) == len(signs)
+
+
 def test_imo_check_digit_rule() -> None:
     assert imo_check_digit_is_valid("9074729")  # the IMO's own worked example
     assert not imo_check_digit_is_valid("9074720")

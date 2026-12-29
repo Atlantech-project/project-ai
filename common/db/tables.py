@@ -139,6 +139,7 @@ BERTHING_REQUESTS: Final = sa.Table(
     sa.Column("source", KnownEnum("MANUAL", "EXTERNAL"), nullable=False),
     sa.Column("external_system_id", _ID),
     sa.Column("external_reference", mysql.VARCHAR(100)),
+    sa.Column("carrier_voyage_number", mysql.VARCHAR(17)),
     sa.Column("submitted_by", _ID),
     sa.Column("requested_eta", UtcDateTime(), nullable=False),
     sa.Column("arrival_draft", mysql.DECIMAL(5, 2), nullable=False),
@@ -409,6 +410,7 @@ ML_MODEL_VERSIONS: Final = sa.Table(
     sa.Column("training_window_end", UtcDateTime()),
     sa.Column("training_row_count", mysql.INTEGER),
     sa.Column("artifact_path", mysql.VARCHAR(255), nullable=False),
+    sa.Column("artifact_sha256", mysql.CHAR(64)),
     sa.Column("trained_at", UtcDateTime(), nullable=False),
     sa.Column("deployed_at", UtcDateTime()),
     sa.Column("retired_at", UtcDateTime()),
@@ -625,6 +627,7 @@ TERMINAL_PRODUCTIVITY_PROFILES: Final = sa.Table(
     sa.Column("fixed_overhead_minutes", mysql.INTEGER(), nullable=False),
     sa.Column("valid_from", mysql.DATE(), nullable=False),
     sa.Column("valid_to", mysql.DATE()),
+    sa.Column("updated_at", UtcDateTime(fsp=6), nullable=False),
 )
 
 TIDE_PREDICTION_POINTS: Final = sa.Table(
@@ -678,7 +681,7 @@ VESSELS: Final = sa.Table(
     sa.Column("max_draft", mysql.DECIMAL(5, 2), nullable=False),
     sa.Column("net_tonnage", mysql.INTEGER()),
     sa.Column("moulded_depth", mysql.DECIMAL(5, 2)),
-    sa.Column("call_sign", mysql.VARCHAR(10)),
+    sa.Column("call_sign", mysql.VARCHAR(10), nullable=False),
     sa.Column("flag_state", mysql.CHAR(2)),
     sa.Column("updated_at", UtcDateTime(fsp=6), nullable=False),
 )
@@ -1011,6 +1014,7 @@ YARD_BLOCKS: Final = sa.Table(
     sa.Column("id", _ID, primary_key=True),
     sa.Column("yard_zone_id", _ID, nullable=False),
     sa.Column("code", mysql.VARCHAR(30), nullable=False),
+    sa.Column("updated_at", UtcDateTime(fsp=6), nullable=False),
 )
 
 YARD_SLOTS: Final = sa.Table(
@@ -1035,4 +1039,5 @@ YARD_ZONES: Final = sa.Table(
     sa.Column("yard_zone_type_id", _ID, nullable=False),
     sa.Column("zone_detail", KnownEnum(*_ZONE_DETAIL), nullable=False),
     sa.Column("code", mysql.VARCHAR(30), nullable=False),
+    sa.Column("updated_at", UtcDateTime(fsp=6), nullable=False),
 )

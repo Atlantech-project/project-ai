@@ -17,7 +17,7 @@ All contracts are written and approved in **Sprint 1**. Each contract has a task
 
 **Proposed location:** a `contracts/` folder in the `PortHub` repository. Every OpenAPI file and JSON Schema in that folder is the single source of truth.
 
-**Local reference copies in `project-ai`:** `docs/ref/ai-payloads/` mirrors `contracts/ai/` (today the envelope, C-01 to C-06 and worker-heartbeat schemas, `table-ownership.md` and `contract-v1-record.md`). `docs/ref/db/` mirrors `contracts/db/` for `table-names.md` only; the schema snapshot `schema.sql` is not mirrored and is read from PortHub `contracts/db/schema.sql`. `api-conventions.md`, `error-codes.md`, `auth-web.md` and `openapi/port-api.yaml` are read from PortHub `contracts/`. The contract paths and the schemas' `$id` URLs below keep their `contracts/ai/` and `contracts/db/` names.
+**Local reference copies in `project-ai`:** `docs/ref/ai-payloads/` mirrors `contracts/ai/` (today the envelope, C-01 to C-06 and worker-heartbeat schemas, `table-ownership.md` and `contract-v1-record.md`). `docs/ref/db/` mirrors `contracts/db/` for `table-names.md` and `schema.sql` (byte for byte; its source commit and SHA-256 are in `schema.sql.source.json`). `api-conventions.md`, `error-codes.md`, `auth-web.md` and `openapi/port-api.yaml` are read from PortHub `contracts/`. The contract paths and the schemas' `$id` URLs below keep their `contracts/ai/` and `contracts/db/` names.
 
 **Table names:** plural, as set by CT-17 (`users`, `solver_runs`, …); the full list is `contracts/db/table-names.md`. Column and foreign-key names stay singular (`vessel_id`).
 
@@ -31,7 +31,7 @@ All contracts are written and approved in **Sprint 1**. Each contract has a task
 | CT-04 | Mobile sign-in and system info | Backend | Mobile | DEC-35 |
 | CT-05 | Web SSE events | Backend | Frontend | DEC-05 |
 | CT-06 | Mobile WebSocket events (Reverb) | Backend | Mobile | — |
-| CT-07 | Mobile sync (Outbox) | Backend | Mobile | DEC-39 · DEC-40 |
+| CT-07 | Mobile sync (Outbox) | Backend | Mobile | DEC-39 · DEC-40 · DEC-63 |
 | CT-08 | AI job envelope | AI (schema) · Backend (sending) | AI workers | DEC-04 |
 | CT-09 | C-01 · Part 1 run | Backend | AI | DEC-14 |
 | CT-10 | C-02 · Part 2 solve | Backend | AI | DEC-15 |
@@ -39,7 +39,7 @@ All contracts are written and approved in **Sprint 1**. Each contract has a task
 | CT-12 | C-04 · BAPLIE parse | Backend | AI | DEC-17 |
 | CT-13 | C-05 · Validation (`queue:validate`) | AI | Backend | DEC-03 · DEC-18 |
 | CT-14 | C-06 · Completion message | AI | Backend | DEC-01 · DEC-19 |
-| CT-15 | AI result tables and write ownership | AI | Backend | DEC-02 |
+| CT-15 | AI result tables and write ownership | AI | Backend | DEC-02 · DEC-65 |
 | CT-16 | Worker health over Redis | AI | Backend | DEC-10 |
 | CT-17 | Database schema (migrations) | Backend | AI | DEC-08 |
 | CT-18 | AI seed data and `port_settings` keys | AI | Backend | DEC-12 · DEC-23 |
@@ -262,12 +262,12 @@ One private channel per user, `private-user.{user_id}`, with two types: `TASK_UP
 | Between | Mobile ↔ Backend |
 | Owner | Backend Team (endpoints) · Mobile Team (event shape) |
 | Reviewers | Mobile Team · Backend Team |
-| Status | Approved v1.1 · 2026-10-31 by Marwan (Backend lead) and Farouk (Mobile Team), on PortHub PR #27 |
+| Status | Approved v1.2 · 2026-12-06 by Marwan (Backend lead) and Farouk (Mobile Team), on PortHub PR #84 (DEC-63: event history) · Approved v1.1 · 2026-10-31 by Marwan and Farouk, on PortHub PR #27 |
 | Output | `contracts/sync-events.md`. The paths go into `port-api.yaml` when P5-O1 and P5-O2 build them (CT-02) |
 
 **Full text:** PortHub `contracts/sync-events.md`, which wins over this summary.
 
-`POST /api/v1/sync/events` takes up to 100 events: `STATUS_UPDATE` (`STARTED` · `DONE`, DEC-39) and `ACKNOWLEDGE` (DEC-40). Each gets `APPLIED`, `DUPLICATE` or `REJECTED` with a `reason_code`. `GET /api/v1/sync/changes` returns `tasks`, `notifications`, `removed` and `sync_token`.
+`POST /api/v1/sync/events` takes up to 100 events: `STATUS_UPDATE` (`STARTED` · `DONE`, DEC-39) and `ACKNOWLEDGE` (DEC-40). Each gets `APPLIED`, `DUPLICATE` or `REJECTED` with a `reason_code`. `GET /api/v1/sync/changes` returns `tasks`, `notifications`, `removed` and `sync_token`. Since v1.2 the server keeps every answered event for 12 months, and `GET /api/v1/sync/events?from=&to=` returns the caller's own events for at most 31 days (DEC-63).
 
 ---
 
@@ -279,7 +279,7 @@ One private channel per user, `private-user.{user_id}`, with two types: `TASK_UP
 | Owner | AI Team (JSON Schema) · Backend Team (sending with RPUSH) |
 | Reviewers | Backend Team · AI Team |
 | Output | `contracts/ai/envelope.schema.json` |
-| Status | Approved v1.0 · 2026-10-30 on Backend Team sign-off (DEC-04). Consolidates the envelope rules already approved in CT-09 to CT-14 and CT-16 |
+| Status | Approved v1.0.1 · 2026-11-30 (Redis database 0 for the queues, P3-I1) · v1.0 · 2026-10-30 on Backend Team sign-off (DEC-04). Consolidates the envelope rules already approved in CT-09 to CT-14 and CT-16 |
 
 The envelope is the outer JSON message for every job the Backend sends to an AI worker. Each job type's payload has its own schema (C-01 to C-05); this contract covers everything around it. The completion message going the other way is C-06 (CT-14).
 
@@ -287,6 +287,7 @@ The envelope is the outer JSON message for every job the Backend sends to an AI 
 
 - **Format:** one UTF-8 JSON object per Redis list element. No Laravel job classes, no PHP serialisation (DEC-04).
 - **Send:** the Backend RPUSHes to an **unprefixed** key (no Laravel Redis prefix). **Receive:** the worker BLPOPs its own queue, so each queue is FIFO.
+- **Database:** every queue in §2, `queue:ai-results` included, is in Redis database **0** (the Backend's `REDIS_AI_DB`, default 0). Workers connect to the same database (v1.0.1, P3-I1).
 - **Time:** every timestamp is ISO 8601 in UTC with `Z` (CT-01).
 
 ### 2. Queues, job types and workers
@@ -422,7 +423,7 @@ All seven fields are required; no other field is allowed (`additionalProperties:
 | Owner | Backend Team (sending) on the AI Team schema |
 | Reviewers | AI Team |
 | Output | `contracts/ai/c01-part1-run.schema.json` |
-| Status | Approved v1.1 · 2026-10-27 (plural table names, CT-17) · v1.0 2026-10-26 (DEC-14) |
+| Status | Approved v1.1.1 · 2026-11-30 (example: `triggered_by_user_id` is `null` for `CUSTOMS_APPROVAL`, as CT-08 §3 says; P3-I1) · v1.1 · 2026-10-27 (plural table names, CT-17) · v1.0 2026-10-26 (DEC-14) |
 
 ```json
 {
@@ -431,7 +432,7 @@ All seven fields are required; no other field is allowed (`additionalProperties:
   "job_id": "3f6b2c1e-8a1d-4a51-9f1e-2b0c7d9e4a10",
   "run_id": 812,
   "enqueued_at": "2026-11-02T09:15:04Z",
-  "triggered_by_user_id": 41,
+  "triggered_by_user_id": null,
   "payload": { "berthing_request_id": 1550, "reason": "CUSTOMS_APPROVAL" }
 }
 ```
@@ -452,7 +453,7 @@ All seven fields are required; no other field is allowed (`additionalProperties:
 | Owner | Backend Team (sending) on the AI Team schema |
 | Reviewers | AI Team |
 | Output | `contracts/ai/c02-part2-solve.schema.json` (payload only) |
-| Status | **Proposed v1.2 (DEC-28 follow-ups G-11 and G-12; draft 2026-11-08, not approved)** · Approved v1.1 · 2026-10-27 (plural table names, CT-17) · v1.0 2026-10-26 (DEC-15) |
+| Status | Approved v1.3 · 2026-12-27 (DEC-02 amendment, INT-B11: `w_part2` replaces the previous version of a re-solved request; AI Team recommendation; decided by the Backend lead, AI Team review pending) · v1.2 · 2026-11-30 (DEC-28 follow-ups G-11 and G-12; AI Team approval recorded by the Backend lead, P3-I1) · v1.1 · 2026-10-27 (plural table names, CT-17) · v1.0 2026-10-26 (DEC-15) |
 | Proposed change | 2026-11-20 · AI-051 · add `PILOT_RANK_LIMIT` and `TUG_COUNT` to the STRUCTURAL `binding_constraints` list (minor change: v1.3, or folded into the pending v1.2 draft at the owner's choice) · Reason: B2 removes a request's candidates when no active pilot's rank may take its LOA (`pilot_rank_limits`) or when fewer eligible tugs are in service than AI-054's minimum (DEC-20); CT-13 already names both codes for overrides, but CT-10's closed list for `NO_FEASIBLE_PLAN` does not, so the reason could not be shown to staff · Evidence: `part2/filter/pairing.py` and `part2/filter/option.py`, tests in `tests/unit/part2/filter/` on branch `feature/AI-051-b2-constraint-filter`; CT-13 STRUCTURAL codes for `OVERRIDE` · Impact: AI-058 (writes `solver_runs.result_detail`; its merge waits for this approval), Backend Team (`NO_FEASIBLE_PLAN` display, P5-M1), Frontend Team (reason labels); no schema change (the payload schemas don't enumerate the codes) · Awaiting: Backend Team (owner), AI Team (reviewer) |
 
 The schema describes the **payload only**. `envelope.schema.json` (CT-08) references it with `if job_type = PART2_SOLVE then payload: { $ref: c02-part2-solve.schema.json }`. C-01, C-03 and C-04 follow the same pattern.
@@ -512,7 +513,15 @@ The schema describes the **payload only**. `envelope.schema.json` (CT-08) refere
 - **Envelope `triggered_by_user_id`:** the `requested_by_user_id` of the MANUAL entry if there is one, otherwise `null`. With several MANUAL entries, it is the user of the MANUAL trigger the Backend received last.
 - The Backend validates every message against the schema before RPUSH.
 
-**Solve scope (DEC-06, Option 2):** the variable set is the union of `berthing_request_ids` across all entries. Every confirmed plan and every other pending recommendation is fixed and treated as occupied capacity. When the Backend receives C-06, it marks REPLACED only the previous `PENDING_REVIEW` version of each request in the message that got a new recommendation.
+**Solve scope (DEC-06, Option 2):** the variable set is the union of `berthing_request_ids` across all entries. Every confirmed plan and every other pending recommendation is fixed and treated as occupied capacity.
+
+**Replacing the previous version (v1.3, DEC-02 amendment).** `uq_rec_active` allows one current `INITIAL` recommendation per request, so `w_part2` replaces the old one itself, in its result transaction:
+
+- For each request that gets a new `INITIAL` recommendation, it runs `UPDATE recommendations SET status = 'REPLACED' WHERE id = :previous_id AND status IN ('PENDING_REVIEW', 'MODIFIED_BY_STAFF')` and then inserts the new row.
+- 0 rows updated for a version it read as current means the version changed meanwhile (for example the plan was confirmed). The whole transaction rolls back and the run ends FAILED / `PRECONDITION_FAILED`.
+- A `CONFIRMED` version is never replaced here. A confirmed plan changes only through `REPLAN`, whose `DELAY_REPLAN` proposal does not touch the current version.
+- A request with no new recommendation (`NO_FEASIBLE_PLAN`, `NOT_SOLVED`, a failed run) keeps its previous version current (FR-RC-15).
+- On C-06 the Backend writes the audit entry of each replaced version. It does not change the status again.
 
 **`solver_runs.result_detail` (written by the AI):**
 
@@ -542,7 +551,7 @@ The schema describes the **payload only**. `envelope.schema.json` (CT-08) refere
 | `FIFO_FALLBACK` | `ERROR` | FIFO plans (`source = FIFO`) for the requests that pass the hard filter. C-06 carries `status = DONE` (plans were written) with the technical reason in `error_category`, while `solver_runs.status` stays `ERROR` (CT-14) |
 | `GENERATION_FAILED` | `ERROR` | None |
 
-- **Per-request `outcome`:** `SOLVED` · `FIFO_FALLBACK` · `NO_FEASIBLE_PLAN` · `NOT_SOLVED` (v1.2). `NOT_SOLVED` marks a request that was left out of the solve and carries `reason_code`; `recommendation_id` is `null`, `options_count` is 0 and `binding_constraints` is empty. The only value of `reason_code` for now is `MISSING_MOVES`: the request has no ACTIVE BAPLIE (for example it was withdrawn after the solve was enqueued), so its moves are NULL and are never guessed (DEC-28). The request stays `ENTRY_WINDOW_CONFIRMED`, and the Backend enqueues it again when a BAPLIE becomes ACTIVE. `reason_code` is present only with `NOT_SOLVED`. Adding a reason code is a minor version change. The names `NOT_SOLVED` and `reason_code` are to be confirmed with the AI Team.
+- **Per-request `outcome`:** `SOLVED` · `FIFO_FALLBACK` · `NO_FEASIBLE_PLAN` · `NOT_SOLVED` (v1.2). `NOT_SOLVED` marks a request that was left out of the solve and carries `reason_code`; `recommendation_id` is `null`, `options_count` is 0 and `binding_constraints` is empty. The only value of `reason_code` for now is `MISSING_MOVES`: the request has no ACTIVE BAPLIE (for example it was withdrawn after the solve was enqueued), so its moves are NULL and are never guessed (DEC-28). The request stays `ENTRY_WINDOW_CONFIRMED`, and the Backend enqueues it again when a BAPLIE becomes ACTIVE. `reason_code` is present only with `NOT_SOLVED`. Adding a reason code is a minor version change.
 - **`options_count`:** 1 to 3 when a recommendation is written, otherwise 0 (DEC-23). Options 2 and 3 are returned only within `solver_option_equivalence_pct` of option 1 (CT-18).
 - **`binding_constraints`:** non-empty only when the per-request outcome is `NO_FEASIBLE_PLAN`. `detail` is an English diagnostic string, at most 255 characters.
   - `kind = "SAFETY"`: `constraint_type_code` is any `constraint_types.code` from the CT-18 seed (for example `MAX_WIND_KN`).
@@ -969,8 +978,7 @@ FastAPI is cancelled (DEC-10), so validation is an async job. A result with viol
 | Owner | AI Team (message shape, DEC-19) · Backend Team (delivery and handling, DEC-01) |
 | Reviewers | Backend Team · AI Team |
 | Output | `contracts/ai/c06-completion.schema.json` |
-| Status | Approved v1.1 · 2026-10-27 (plural table names, CT-17) · v1.0 2026-10-27 (DEC-01 · DEC-19) |
-| Proposed change | 2026-12-09 · DEC-07 · v1.2 (minor; wording only, no shape change) · in the C-06 fields table, PART1_RUN row, replace "(and with `NO_FEASIBLE_WINDOW` if DEC-07 = Option 1)" with "and with `NO_FEASIBLE_WINDOW` (DEC-07)"; `entry_window_proposal_id` is then null only with `ENV_DATA_UNAVAILABLE` and `FAILED` · Reason: DEC-07 is Closed, Option 1 (approved by the AI Team (Rashwan), 2026-12-09), so the conditional is resolved; this approved contract changes only with both sides' agreement · Evidence: DEC-07 Decision row · Impact: `contracts/ai/c06-completion.schema.json` already allows an integer with `NO_FEASIBLE_WINDOW` (not required; tightening it is a separate schema change), AI-048, Backend result handling (P4-J1) · Awaiting: Backend Team (owner, delivery and handling), AI Team (reviewer) |
+| Status | Approved v1.2 · 2026-12-27 (DEC-07 Closed, wording proposed by the AI Team; DEC-02 amendment, INT-B11: AI Team recommendation; decided by the Backend lead, AI Team review pending; no change to the message) · v1.1 · 2026-10-27 (plural table names, CT-17) · v1.0 2026-10-27 (DEC-01 · DEC-19) |
 
 **Delivery (worker side):**
 
@@ -983,14 +991,14 @@ FastAPI is cancelled (DEC-10), so validation is an async job. A result with viol
 - A supervised consumer, `php artisan ai:consume-results`, reads with BLPOP. Target: SSE and notifications within 5 s of the commit.
 - **Poller safety net** every 30 s: runs that are DONE or FAILED with `result_handled_at IS NULL`, and `drift_measurements` rows with `is_drifted = 1` and `notified_at IS NULL`, are handled as if C-06 had arrived. `VALIDATION` has no poller; its timeout covers a lost message.
 - **De-duplication:** run jobs are claimed with `UPDATE <run> SET result_handled_at = NOW() WHERE id = ? AND result_handled_at IS NULL` (0 rows → ignore). `VALIDATION` and `PART3_EVALUATION` are de-duplicated with a Redis key on `job_id`. `result_handled_at` and `drift_measurements.notified_at` are Backend-only columns (CT-17).
-- On receipt the Backend performs the request transition, the audit entry, the notification and the SSE event, then closes old rows (REPLACED, ACTIVE) as agreed in DEC-08.
+- On receipt the Backend performs the request transition, the audit entry, the notification and the SSE event, then closes old rows (REPLACED, ACTIVE) as agreed in DEC-08. Exception: a replaced recommendation was already closed by `w_part2` (CT-10 v1.3).
 - **Stale runs:** the Backend sweeper marks a run RUNNING longer than `run_stale_after_seconds` as FAILED / `TIMEOUT` and handles it like a FAILED C-06.
 
 **Fields by `job_type`:**
 
 | `job_type` | `run_id` | `status = DONE` → `outcome` | `status = FAILED` → `outcome` | Extra field |
 | --- | --- | --- | --- | --- |
-| `PART1_RUN` | `part1_runs.id` | `WINDOWS_FOUND` · `NO_FEASIBLE_WINDOW` · `ENV_DATA_UNAVAILABLE` | `null` | `entry_window_proposal_id`: integer with `WINDOWS_FOUND` (and with `NO_FEASIBLE_WINDOW` if DEC-07 = Option 1), otherwise `null` |
+| `PART1_RUN` | `part1_runs.id` | `WINDOWS_FOUND` · `NO_FEASIBLE_WINDOW` · `ENV_DATA_UNAVAILABLE` | `null` | `entry_window_proposal_id`: integer with `WINDOWS_FOUND` and with `NO_FEASIBLE_WINDOW` (DEC-07), otherwise `null` |
 | `PART2_SOLVE` | `solver_runs.id` | `SOLVED` · `PARTIALLY_SOLVED` · `NO_FEASIBLE_PLAN` · `FIFO_FALLBACK` | `GENERATION_FAILED` | Per-request detail in `solver_runs.result_detail` (CT-10) |
 | `YARD_PLACEMENT` | `yard_runs.id` | `YARD_REC_GENERATED` | `GENERATION_FAILED` | `terminal_recommendation_id` |
 | `BAPLIE_PARSE` | `baplie_parse_runs.id` | `PARSED` · `QUARANTINED` · `REJECTED` | `null` | `baplie_file_id` |
@@ -1025,7 +1033,7 @@ FastAPI is cancelled (DEC-10), so validation is an async job. A result with viol
 | `job_type` | Backend actions |
 | --- | --- |
 | `PART1_RUN` | Previous `entry_window_proposals` → REPLACED · request transition · audit · SSE `ENTRY_WINDOW_READY` or `RUN_FAILED` · notification |
-| `PART2_SOLVE` | Previous PENDING_REVIEW recommendation of each solved request → REPLACED · request transitions · audit · SSE `RECOMMENDATION_READY` · sends the held triggers as the next solve (CT-10) |
+| `PART2_SOLVE` | Request transitions · audit, including each previous recommendation that `w_part2` set to REPLACED (CT-10 v1.3) · SSE `RECOMMENDATION_READY` · sends the held triggers as the next solve (CT-10) |
 | `YARD_PLACEMENT` | Audit · SSE `YARD_RECOMMENDATION_READY` / `YARD_RECOMMENDATION_FAILED` |
 | `BAPLIE_PARSE` | On PARSED: new file ACTIVE, previous REPLACED · stale yard regeneration (CT-11) · audit · SSE `BAPLIE_PARSED` |
 | `VALIDATION` | Stores the result for `validation_result_ttl_seconds` · SSE to the officer |
@@ -1041,12 +1049,13 @@ FastAPI is cancelled (DEC-10), so validation is an async job. A result with viol
 | Owner | AI Team (document) · Backend Team (DEC-02) |
 | Reviewers | Backend Team |
 | Output | `contracts/ai/table-ownership.md` |
-| Status | Approved v1.2 · 2026-12-06 (DEC-64: `w_edi` keeps UPDATE on `vessels.flag_state` only; approved by the AI Team (Rashwan, PortHub #89)) · v1.1 · 2026-10-27 (plural table names, CT-17) · v1.0 2026-10-27 (DEC-02 · DEC-08) |
+| Status | Approved v1.4 · 2026-12-27 (DEC-02 amendment, INT-B11: `w_part2` gets UPDATE on `recommendations.status`, only to replace the previous version; AI Team recommendation; decided by the Backend lead, AI Team review pending) · Approved v1.3 · 2026-12-09 (DEC-65: `w_part3` inserts CHALLENGER rows in `ml_model_versions`; the Backend promotes; requested by the AI Team (Rashwan, AI-070)) · Approved v1.2 · 2026-12-06 (DEC-64: `w_edi` keeps UPDATE on `vessels.flag_state` only; approved by the AI Team (Rashwan, PortHub #89)) · v1.1 · 2026-10-27 (plural table names, CT-17) · v1.0 2026-10-27 (DEC-02 · DEC-08) |
 
 **Rules:**
 
 - The worker inserts new rows and completes **only its own run**; every final run update is conditional on `status = 'RUNNING'`.
 - The Backend creates runs and closes old rows (REPLACED, ACTIVE, CONFIRMED, REJECTED), and writes every request transition, history row and audit entry.
+- **One exception (v1.4, DEC-02 amendment):** `w_part2` sets the previous `INITIAL` recommendation of a request to `REPLACED` in the transaction that inserts the new one, only from `PENDING_REVIEW` or `MODIFIED_BY_STAFF`. It writes no other value to `recommendations.status` after the insert. The rules are in CT-10.
 - No worker deletes anything. `VALIDATION` writes nothing (`w_validate` has SELECT only).
 
 | Table | Created by | Completed / changed by | AI columns (UPDATE) |
@@ -1058,7 +1067,8 @@ FastAPI is cancelled (DEC-10), so validation is an async job. A result with viol
 | `tide_prediction_runs` · `tide_prediction_points` · `demand_forecast_slots` | AI | — | — |
 | `solver_runs` | Backend (QUEUED, `solver_version` from `port_settings`) | AI: its own run | `status`, `objective_value`, `solve_time_ms`, `solver_version`, `result_detail`, `started_at`, `finished_at` |
 | `solver_run_model_versions` | AI | — | — |
-| `recommendations` · `recommendation_options` · `recommendation_option_tugs` · `recommendation_rationale_factors` | AI | Backend: REPLACED, CONFIRMED, MODIFIED_BY_STAFF | — |
+| `recommendations` | AI | AI: previous version → REPLACED when it writes a new one (v1.4). Backend: REPLACED (an override or a confirmed re-plan), CONFIRMED, MODIFIED_BY_STAFF | `status` (to `REPLACED` only) |
+| `recommendation_options` · `recommendation_option_tugs` · `recommendation_rationale_factors` | AI | Backend: its own MODIFIED_BY_STAFF versions | — |
 | `terminal_recommendations` (YARD_PLACEMENT) | Backend (YARD_REC_REQUESTED; reset on regeneration) | AI: generation result. Backend: decision, accept or reject, export | `lifecycle_status` (GENERATED / GENERATION_FAILED only), `confidence`, `rationale_template_id`, `rationale_params`, `failure_reason` |
 | `yard_runs` | Backend (QUEUED; old run → REPLACED) | AI: its own run | `status`, `outcome`, `error_category`, `result_detail`, `worker_version`, `started_at`, `finished_at` |
 | `yard_placement_items` | AI | Backend: deletes old items on regeneration | — |
@@ -1067,6 +1077,7 @@ FastAPI is cancelled (DEC-10), so validation is an async job. A result with viol
 | `baplie_parse_issues` · `containers` · `container_manifest_entries` | AI | — | — |
 | `vessels` | Backend | AI: fills NULL columns only | `flag_state` (v1.2, DEC-64: `call_sign` is Backend-only) |
 | `evaluation_metrics` · `drift_measurements` | AI (`w_part3`) | Backend: `drift_measurements.notified_at` | — |
+| `ml_model_versions` | AI (`w_part3`): a new trained version, always `CHALLENGER` (column-level INSERT without `status`, `deployed_at`, `retired_at`), with `artifact_sha256` (DEC-65) | Backend only: promotion to `CHAMPION` and the old CHAMPION to `ARCHIVED`, in one transaction after a human review | — |
 | `result_handled_at` (all run tables) | — | Backend only | — |
 | `terminal_recommendations` (TIMING / STORAGE_ALLOCATION) · `storage_allocation_items` | Nobody (DEC-55, future work) | — | — |
 | `berthing_requests` (+ history) · `operational_plans` · `plan_components` · `recommendation_overrides` · `audit_logs` · `notification_logs` | Backend only | — | — |
@@ -1127,10 +1138,7 @@ FastAPI is cancelled (DEC-10):
 | Owner | Backend Team (single owner of migrations) |
 | Reviewers | AI Team |
 | Output | Migrations in `project-backend` · generated `contracts/db/schema.sql` · `contracts/db/table-names.md` |
-| Status | Approved v1.0 · 2026-10-27 |
-| Proposed change | 2026-12-09 · DEC-07 · v1.1 (minor) · in §7, change the condition cell of the `part1_runs.entry_window_proposal_id` row from "Only if DEC-07 closes with Option 1" to "Required: DEC-07 Closed, Option 1" · Reason: DEC-07 is Closed, Option 1 (approved by the AI Team (Rashwan), 2026-12-09); the Backend owns the migrations and this row is its batch · Evidence: DEC-07 Decision row · Impact: first migration batch (comment only, no schema change), AI-048 · Awaiting: Backend Team (owner), AI Team (reviewer) |
-| Proposed change | 2026-12-09 · AI-070 · v1.1 (minor, additive) · **Retraining grants (INT-B6, DEC-08 "added through CT-17")** in `database/grants/workers.sql`: `w_part3` gets INSERT on `ml_model_versions` and UPDATE on `ml_model_versions` (`status`, `deployed_at`, `retired_at`), for `register_version` and `promote` (`common/registry.py`). `retraining_runs` (also in INT-B6) is for AI-104 and is not asked for here. Open point: DEC-08 says "workers insert new rows; the Backend retires old ones", and promotion retires the previous CHAMPION; if the Backend runs promotion instead, `w_part3` needs INSERT only (AI-070 task decision item 6b) · Reason: the backlog's expected output "register versions" cannot run on any worker account today (MySQL error 1142 for `w_part3`, tested) · Evidence: `tests/integration/test_registry.py::test_the_part3_worker_account_cannot_register_yet`; branch `feature/AI-070-registry-completion` · Impact: AI-070, AI-104, `contracts/ai/table-ownership.md`, `common/db/rights.py` once approved · Awaiting: Backend Team (owner; DEC-08 owner), AI Team (reviewer) |
-| Proposed change | 2026-12-09 · AI-070 · v1.1 (minor, additive) · optional column `artifact_sha256 CHAR(64) NULL` on `ml_model_versions` (INT-B7), the SHA-256 of the artefact as lower-case hex. Until it exists, the AI keeps a `<artefact>.sha256` sidecar next to each artefact and verifies it on every load; with the column, the registry would check both and later drop the sidecar · Reason: the backlog asks for "artefacts on local volume with hash" and the schema has nowhere to store it · Evidence: `common/registry.py` (`ArtifactStore`), AI-070 task decision items 3 and 3a · Impact: `schema.sql` (not changed by the AI Team), `common/db/tables.py`, AI-070 · Awaiting: Backend Team (owner), AI Team (reviewer) |
+| Status | Approved v1.0.1 · 2026-12-27 (wording: DEC-07 is Closed, §7) · v1.0 · 2026-10-27 |
 | Proposed change | 2026-12-28 · AI-047 · v1.1 (minor, additive) · **Demand feedback for the peak-time model (AI-007, Proposed).** (a) New append-only table `demand_feature_snapshots`: `id`, `demand_forecast_slot_id` (FK, UNIQUE), `captured_at` DATETIME, `feature_schema_version` INT, `features` JSON; INSERT for `w_part1`. (b) New append-only table `demand_slot_outcomes`: `id`, `slot_start`, `slot_end`, `observed_at` DATETIME, `label_rule_version` INT, `actual_arrivals` INT, `excluded_untrusted_count` INT, `is_complete` BOOL, UNIQUE (`slot_start`, `slot_end`, `label_rule_version`); INSERT for `w_part3`. SELECT on both for all workers; grants through CT-15. (c) Nullable `demand_model_version_id` on `entry_window_proposals`, FK to `ml_model_versions`, NULL for the baseline · Reason: the model is trained on feedback; `requested_eta` keeps no history that workers can read, so features must be stored when the forecast is made; a proposal does not record which model gave its peak score · Evidence: `common/demand_feedback.py`, AI-007 and AI-047 task decisions · Impact: AI-047, AI-048, AI-100, AI-102; Backend migrations and grants · Awaiting: Backend Team (owner), AI Team (reviewer) |
 
 **1. Source of truth.** Until the first migration: `PortSync.sql` (DB Edit Sheet applied) + `PortSync_base_ddl_fixes.sql` + Report A + Report B + FCM SQL changes + the additions in point 7. From the first migration PR: the Laravel migrations in `project-backend`. `contracts/db/schema.sql` is always generated; nobody edits it by hand (a mismatch found by the AI Team is raised as `ai-request`).
@@ -1175,7 +1183,7 @@ Workers treat an unknown ENUM value they read as a warning and skip the row; the
 | `notified_at DATETIME NULL` on `drift_measurements` (Backend-only, no worker UPDATE grant) | CT-14 / DEC-01 |
 | `rationale_params JSON NULL` on `recommendation_options` and `terminal_recommendations` (placeholder values written by the worker; the Backend renders the text) | CT-18 |
 | Worker accounts and `database/grants/workers.sql` (6 accounts). New column grants: `w_part2` writes `rationale_params` through its existing INSERT on `recommendation_options`; `w_yard` gets UPDATE on `terminal_recommendations.rationale_params` | DEC-08 |
-| `part1_runs.entry_window_proposal_id` comment → "set whenever a proposal is inserted" | Only if DEC-07 closes with Option 1 |
+| `part1_runs.entry_window_proposal_id` comment → "set whenever a proposal is inserted" | Required: DEC-07 Closed, Option 1. In the next migration batch |
 
 **8. Lock order for yard regeneration (with CT-11).** Both sides lock in the same order: `terminal_recommendations` row → `yard_runs` row → `yard_placement_items`.
 
@@ -1193,7 +1201,7 @@ Workers treat an unknown ENUM value they read as a warning and skip the row; the
 | Owner | AI Team (`seed-spec.json`) · Backend Team (`reference-seed.json`, seeders) |
 | Reviewers | Backend Team · AI Team (codes it depends on) |
 | Output | `contracts/ai/seed-spec.json` · `contracts/db/reference-seed.json` |
-| Status | Approved v1.1 · 2026-11-04 (DEC-59; AI Team approval reported by Marwan) · Approved v1.0 · 2026-10-27 (DEC-12 · DEC-23). Values marked ⟨AI⟩ arrive with the `seed-spec.json` PR |
+| Status | Approved v1.3 · 2026-12-06 (P3-I2: Backend key `solver_version`; a Backend floor of 60 s on `run_stale_after_seconds`; approved by the Backend lead, AI Team informed in project-backend PR #105) · Approved v1.2 · 2026-12-04 (DEC-61 yard zone type `EMPTY`; DEC-62 two berthing `port_settings` keys; approved by the Backend lead, AI Team review pending) · Approved v1.1 · 2026-11-04 (DEC-59; AI Team approval reported by Marwan) · Approved v1.0 · 2026-10-27 (DEC-12 · DEC-23). Values marked ⟨AI⟩ arrive with the `seed-spec.json` PR. PortHub `contracts/ai/seed-spec.json` `spec_version` 1.0 published 2026-12-04 as a partial delivery (AI-009); what is still missing is listed in §7 |
 | Proposed change | 2026-12-06 · DEC-24 · **Proposed v1.4** (minor change; PortHub CT-18 is Approved v1.3; this copy is synced by the DEC-64 follow-up) · in §4, set the values and bounds of the four Part 1 keys: `part1_assessment_horizon_hours` = 72 (min 24, max 168); `part1_time_step_minutes` = 30 (min 10, max 60); `part1_min_window_minutes` = 60 (min 30, max 240, a multiple of the time step); `demand_slot_minutes` = 60 (min 30, max 240); and, from DEC-26, `weather_pull_hours` = 6 (min 1, max 24) · Reason: §4 lists these four keys with the value marked ⟨AI⟩ and no bounds; DEC-24 and DEC-26 are Closed (2026-12-06, approved by the AI Team (Rashwan)); §4 lists `weather_pull_hours` with the value and bounds marked ⟨AI⟩ · Evidence: DEC-24 Decision row, DEC-26 follow-up 3; for `weather_pull_hours` also A1 (architecture §7.1 "every 6 h", UML 2.12 "Every 6 hours"), read per tick by the AI-040 scheduler (AI-040 task decision item 7, 2026-12-09) · Impact: `contracts/ai/seed-spec.json` (next AI-009 delivery), Backend seeder and the save-time min/max checks, AI-040, AI-047, AI-048 · `weather_pull_hours` = 6 (min 1, max 24): AI Team approved 2026-12-09 (Rashwan, owner's message: "1. weather_pull_hours = 6 (min 1, max 24): Approved.") · Awaiting: Backend Team (reviewer) |
 | Proposed change | 2026-12-09 · AI-042 · in the same **Proposed v1.4**, §4 row `tide_horizon_days`: value 5, min 1, max 30 (today ⟨AI⟩ for all three) · Reason: §4 gives no value and no decision sets one (architecture §7.1 says only "a multi-day horizon"); A2 reads it per job and fails with `CONFIGURATION_ERROR` until it is seeded. 5 days covers `part1_assessment_horizon_hours` (72 h, DEC-24) from any moment until the next daily run (+24 h) and after one missed daily run (+24 h): 72 + 24 + 24 = 120 h. Min 1: a daily run must reach at least its successor. Max 30: 721 hourly points per run; longer adds storage without use, because a horizon beyond the run is computed on demand (AI-042 `ensure_tide`), which also covers a horizon raised up to DEC-24's 168 h maximum · Evidence: `part1/tide/compute.py` (`daily_tide_run`, `ensure_tide`), `tests/integration/test_part1_tide.py`, branch `feature/AI-042-tide-computation` · Impact: `contracts/ai/seed-spec.json` (next AI-009 delivery), Backend seeder and the save-time min/max checks, AI-042, AI-048 · AI Team approved 2026-12-09 (Rashwan, owner's message: "2. tide_horizon_days = 5 (min 1, max 30): Approved.") · Awaiting: Backend Team (reviewer) |
 | Proposed change | 2026-12-09 · AI-043 · in the same **Proposed v1.4**, a new §4 row: `part1_max_interpolation_gap_minutes`, INT, value 60, min 0, max 120, note "DEC-30 TR-21; A3 surge, A4 and A5 series" · Reason: A3 must not interpolate across gaps larger than the agreed tolerance (backlog AI-043; TR-21 points to DEC-24, which sets no number). The value is read per job, and A3 fails with `CONFIGURATION_ERROR` until it is seeded. 60: providers and the tide are hourly, so 60 allows interpolating only between two consecutive hourly values (the DEC-24 30-minute steps fall between them), and one missing hour (a 120-minute gap) leaves those steps NULL. Min 0: exact samples only. Max 120: bridging more than one missing hour draws a straight line through a semidiurnal tide (period about 12.4 h) and misstates it · Evidence: `part1/surge/residual.py` (`gap_tolerance`, `surge_series`), `tests/unit/part1/surge/test_residual.py`, branch `feature/AI-043-surge-residual` · Impact: `contracts/ai/seed-spec.json`, `common/config.py` `AI_SETTING_TYPES` once approved, Backend seeder and save-time checks, AI-043, AI-044, AI-045, AI-048 · AI Team approved 2026-12-09 (Rashwan, owner's message: "3. part1_max_interpolation_gap_minutes = 60 (min 0, max 120): Approved (DEC-30 TR-21 gap tolerance).") · Awaiting: Backend Team (reviewer) |
@@ -1240,7 +1248,7 @@ Workers treat an unknown ENUM value they read as a warning and skip the row; the
 
 - `min` / `max` are optional and omitted for `STRING`, `JSON` and `BOOL`. They are stored in `port_settings.min_value` and `max_value` (added by P1-B6).
 - A `CHAMPION` row must carry `deployed_at` (schema check).
-- `reference-seed.json` uses the same format, with its rows in PortHub `contracts/db/reference-seed.json`. Its Backend keys are `reminder_lead_minutes` and `min_app_version`. The delay threshold keys are added when DEC-30 gives the numbers (DEC-09).
+- `reference-seed.json` uses the same format, with its rows in PortHub `contracts/db/reference-seed.json`. Its Backend keys are `reminder_lead_minutes`, `min_app_version`, `berthing_same_call_window_hours` (INT, 48, min 1, max 168), `berthing_eta_past_tolerance_hours` (INT, 6, min 0, max 72) and `solver_version` (STRING, `"unknown"`: written on each new `solver_runs` row by the Backend, overwritten by the worker, DEC-02). The delay threshold keys are added when DEC-30 gives the numbers (DEC-09).
 - `ml_model_versions` is seeded because `solver_run_model_versions` needs an existing version and `w_part3` cannot insert versions in the MVP (DEC-08). A model with no CHAMPION at go-live has no row; the worker uses the CT-10 fallback.
 
 **3. Seeding rules (Backend).**
@@ -1270,7 +1278,7 @@ Workers treat an unknown ENUM value they read as a warning and skip the row; the
 | `objective_weight_waiting_time` | DECIMAL | 1.0 | 0 | 10 | DEC-23 |
 | `objective_weight_resource` | DECIMAL | 1.0 | 0 | 10 | DEC-23 (`RESOURCE_COST`) |
 | `part1_max_retries` | INT | 3 | 0 | 10 | DEC-04 |
-| `run_stale_after_seconds` | INT | ⟨AI⟩ | | | Longest run × (`part1_max_retries` + 1) + margin; replaces `part1_run_timeout_seconds` |
+| `run_stale_after_seconds` | INT | ⟨AI⟩ | | | Longest run × (`part1_max_retries` + 1) + margin; replaces `part1_run_timeout_seconds`. Until it is seeded, or when it is below 60, the Backend sweeper uses its own 1800 s (v1.3, P3-I2) |
 | `validation_timeout_seconds` | INT | 15 | 5 | 60 | CT-13 |
 | `validation_result_ttl_seconds` | INT | 600 | 60 | 3600 | CT-13 · greater than the timeout |
 | `part3_evaluation_cron` | STRING | ⟨AI⟩ | — | — | DEC-31 · 5-field cron in UTC |
@@ -1283,6 +1291,18 @@ Workers treat an unknown ENUM value they read as a warning and skip the row; the
 
 **7. Pending from the AI Team (with the `seed-spec.json` PR):** every ⟨AI⟩ value, `run_stale_after_seconds` with its calculation, the full `constraint_types` list (every SAFETY code used in CT-10 and CT-13), the `safety_constraints` defaults from DEC-30, and the models with a CHAMPION at go-live with their `artifact_path`.
 
+**State of `seed-spec.json` 1.0 (2026-12-04, partial delivery, AI-009).** All seven sections are present. The rows below are the ones delivered; the Backend seeds them by the rules in §3. Each missing item is added later as new rows in an existing section, a minor version (1.x). Rows already delivered are never changed, because §3 upserts them by code.
+
+| Section | Delivered in 1.0 | Still missing |
+| --- | --- | --- |
+| `constraint_types` | `MAX_WIND_KN` · `MIN_UKC_M` · `MAX_WAVE_HEIGHT_M` | Gust (hard-limit flag), visibility (code and unit), tide/surge limit for A4, any `VESSEL_SAFETY` code (Marine Safety Officer · AI Team); tug codes (DEC-20) |
+| `safety_constraints` | none | Port-wide defaults: DEC-30 (Open), values signed off by the Marine Safety Officer. Until then the Marine Safety Officer enters limits on P-59 |
+| `objective_terms` | `WAITING_TIME` · `RESOURCE_COST` | Only if DEC-22 adds a term |
+| `rationale_templates` | none | DEC-20, DEC-21, DEC-22, DEC-28 and a domain review |
+| `ml_models` | `M2_SERVICE_TIME` · `M3_DEMAND_FORECAST` · `M4_DELAY_RISK` | `FORECAST_BIAS_CORRECTION` (C4 method undecided) |
+| `ml_model_versions` | none | No model has a CHAMPION at go-live; workers use the CT-10 fallback |
+| `port_settings` | the nine keys with a value in §4 | `weather_pull_hours` · `tide_horizon_days` · the four DEC-24 keys · `run_stale_after_seconds` · `part3_evaluation_cron` (DEC-31) · `drift_psi_threshold` / `drift_mae_threshold` (DEC-30) |
+
 ---
 
 ## CT-19 · Mock worker behaviour
@@ -1292,7 +1312,7 @@ Workers treat an unknown ENUM value they read as a warning and skip the row; the
 | Between | Backend → Frontend · Mobile · QA |
 | Owner | Backend Team |
 | Reviewers | Frontend Team · Mobile Team, critical changes only. QA tests and does not review |
-| Status | Approved v1.0 · 2026-10-31 by Marwan (Backend lead), without team review |
+| Status | Approved v1.1 · 2026-12-27 by Marwan (Backend lead), without team review (DEC-07, DEC-02 amendment) · v1.0 · 2026-10-31 |
 | Output | `contracts/mock-workers.md`: for each queue, the results it returns and how to choose a scenario |
 
 **Full text:** PortHub `contracts/mock-workers.md`, which wins over this summary.
@@ -1308,8 +1328,7 @@ Mocks write contract-shaped rows and send C-06. A vessel-name tag wins over the 
 | Between | Backend → Frontend |
 | Owner | Backend Team |
 | Reviewers | Frontend Team |
-| Status | Approved v1.0 · 2026-10-31 by Marwan (Backend lead), without team review |
-| Proposed change | 2026-12-09 · DEC-07 · v1.1 (minor; wording only) · in the common rules, replace "`proposal` may be null on `NO_FEASIBLE_WINDOW` (DEC-07)" with "`proposal` is present on `NO_FEASIBLE_WINDOW` with no windows and its blocked periods, and has no confirm action (DEC-07)"; `proposal` stays null only when no proposal exists (`ENV_DATA_UNAVAILABLE`, FAILED) · Reason: DEC-07 is Closed, Option 1 (approved by the AI Team (Rashwan), 2026-12-09): a proposal is always stored with NO_FEASIBLE_WINDOW · Evidence: DEC-07 Decision row · Impact: P4-J1 response, Frontend and Mobile Part 1 result screen · Awaiting: Backend Team (owner), Frontend Team (reviewer) |
+| Status | Approved v1.1 · 2026-12-27 by Marwan (Backend lead), Frontend review pending (DEC-07) · v1.0 · 2026-10-31 by Marwan (Backend lead), without team review |
 | Output | This section. The paths go into `port-api.yaml` as each endpoint is built (CT-02) |
 
 | Endpoint | Returns | Role |
@@ -1325,7 +1344,7 @@ Mocks write contract-shaped rows and send C-06. A vessel-name tag wins over the 
 - 404 `NOT_FOUND` when no run exists yet for the request. A run in progress returns 200 with its status and empty results.
 - `version` is the CT-01 version token. `version_no` is the recommendation's number within its request (1, 2, 3 …), computed by the Backend. Do not send it back.
 - `rationale` is the text rendered from `rationale_templates`.
-- Open AI decisions do not change these shapes. `delay_risk` may be null (DEC-21). `proposal` may be null on `NO_FEASIBLE_WINDOW` (DEC-07). `source` is free text (DEC-26). Options have no `confidence` field, which is the Backend position on DEC-43. Adding a field later is a minor version.
+- Open AI decisions do not change these shapes. `delay_risk` may be null (DEC-21). On `NO_FEASIBLE_WINDOW`, `proposal` is present, `windows` is empty, the blocked periods are listed and there is no confirm action (v1.1, DEC-07). `proposal` is null only when none was stored (`ENV_DATA_UNAVAILABLE`, or a failed run). `source` is free text (DEC-26). Options have no `confidence` field, which is the Backend position on DEC-43. Adding a field later is a minor version.
 - Surge is not stored: the schema keeps raw provider values, and derived values stay on the AI side. `sea_level` is the raw value.
 
 ```json

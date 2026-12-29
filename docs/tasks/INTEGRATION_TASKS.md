@@ -11,8 +11,8 @@ Setup record (not in the backlog), written for the owning teams. Each item says 
 | INT-B3 | High | DEC-29 data gaps for the yard solver | G-01 onward vessel and ETA per container (nullable `container_manifest_entries` columns, CT-12 optional fields); G-02 `yard_slot_events` and tablet recording; G-04 two-slot representation for 40/45 ft (`yard_slots.container_part`); G-06 slot check at accept/export (`YARD_SLOT_CONFLICT`, 409) | AI-066 production use (AI-065 mapping I6, I11, H6) | Migrations in PortHub `contracts/db/schema.sql`; CT-12/CT-17 updated |
 | INT-B4 | Delivered (schema, PortHub `d55a263`) | Separate pilot and tug job intervals (DEC-32 follow-up G-14) | Nullable `pilot_start`/`pilot_end` on `recommendation_options` (present) and `planned_start`/`planned_end` on `recommendation_option_tugs`, copied into `plan_components` by P4-L1 | Removes the over-reservation AI-055 has to apply today | AI-050 loader reads them (PR #56): done for existing holds. New assignments keep the option window until a source gives job durations (none exists; not guessed) |
 | INT-B5 | Medium | Review the AI-060 `message_key` list (CT-13 reviewer) | Keys in the AI-060 task decision item (4) | AI-060 final, Frontend translations | CT-13 records the keys as approved |
-| INT-B6 | Low | Retraining grants (DEC-08, CT-17), when retraining is built | `INSERT`/`UPDATE` on `ml_model_versions` and `retraining_runs` for `w_part3` | AI-070 registration, AI-104 | Grant matrix in `table-ownership.md` updated |
-| INT-B7 | Low | Optional: a hash column on `ml_model_versions` | e.g. `artifact_sha256 char(64)`; until then AI-070 uses a `.sha256` sidecar | — | Backend decides (schema owner) |
+| INT-B6 | **Answered** (2026-12-09, DEC-65; synced here 2026-12-29) | Retraining grants (DEC-08, CT-17), when retraining is built | `INSERT`/`UPDATE` on `ml_model_versions` and `retraining_runs` for `w_part3` | AI-070 registration, AI-104 | Grant matrix in `table-ownership.md` updated |
+| INT-B7 | **Delivered** (2026-12-09, DEC-65; synced here 2026-12-29) | Optional: a hash column on `ml_model_versions` | e.g. `artifact_sha256 char(64)`; until then AI-070 uses a `.sha256` sidecar | — | Backend decides (schema owner) |
 | INT-B8 | Low | Optional: a `code` column on `baplie_parse_issues` | Today the issue code reaches staff only through `staged_payload` (AI-031) | — | Backend decides |
 
 ## QA Team
@@ -60,7 +60,7 @@ Setup record (not in the backlog), written for the owning teams. Each item says 
 - INT-B3: DEC-29 G-01, G-02, G-04, G-06 (AI-066).
 - INT-B4: delivered in PortHub `schema.sql` `d55a263`; the AI loader reads the columns (branch `feature/AI-050-dec28-dec32-schema-followups`). P4-L1 copying the intervals into `plan_components` is still the Backend's.
 - INT-B5: CT-13 message keys.
-- INT-B6: DEC-08 retraining grants (AI-070 registration).
+- INT-B6: answered by DEC-65 (2026-12-09).
 - INT-Q1: stowage upper bounds.
 - INT-Q2: CT-24 codes.
 - INT-L1, INT-L2: yard dwell and time-limit values.
@@ -71,7 +71,7 @@ DEC-30 TR-01 / TR-02 are AI Team values (R8), not an external request.
 
 | ID | Owner | Request | Exact deliverable | Blocks | Acceptance / tests |
 |---|---|---|---|---|---|
-| INT-B11 | Backend Team (DEC-02 and CT-10 owner; schema owner), Leads Council if DEC-02 is reopened | Regenerating a pending request cannot be written: `uq_rec_active` versus "REPLACED on C-06" | Choose one: **(a)** let `w_part2` set the previous current INITIAL version of each solved request (`PENDING_REVIEW` or `MODIFIED_BY_STAFF`) to `REPLACED` in the same transaction that inserts the new version: column grant UPDATE `recommendations.status`, limited by CT-15 to that transition, guarded by `WHERE id = ? AND status IN (…)`; DEC-02, CT-10 "Solve scope" and CT-15 updated. **(b)** the Backend marks it `REPLACED` before it enqueues the solve (then a failed or infeasible re-solve leaves the request with no current version). **(c)** a schema change so the new row is not counted by `active_key` until the Backend handles C-06 (for example a new status), with CT-17 and CT-15 updates. AI recommendation: (a), see R13 | AI-058 (every MANUAL and RESOURCE_CHANGE re-solve of a pending request); AI-059 (RESOURCE_CHANGE path) | The chosen option written in DEC-02 / CT-10 / CT-15 (and the schema for (c)); a MySQL test that regenerating a request with a `PENDING_REVIEW` and with a `MODIFIED_BY_STAFF` version succeeds, and that a failed run leaves the previous version current |
+| INT-B11 | **Answered: option (a)** (2026-12-27, DEC-02 amendment, CT-10 v1.3, CT-15 v1.4; decided by the Backend lead, AI Team review pending; synced here 2026-12-29). Was: Backend Team (DEC-02 and CT-10 owner; schema owner), Leads Council if DEC-02 is reopened | Regenerating a pending request cannot be written: `uq_rec_active` versus "REPLACED on C-06" | Choose one: **(a)** let `w_part2` set the previous current INITIAL version of each solved request (`PENDING_REVIEW` or `MODIFIED_BY_STAFF`) to `REPLACED` in the same transaction that inserts the new version: column grant UPDATE `recommendations.status`, limited by CT-15 to that transition, guarded by `WHERE id = ? AND status IN (…)`; DEC-02, CT-10 "Solve scope" and CT-15 updated. **(b)** the Backend marks it `REPLACED` before it enqueues the solve (then a failed or infeasible re-solve leaves the request with no current version). **(c)** a schema change so the new row is not counted by `active_key` until the Backend handles C-06 (for example a new status), with CT-17 and CT-15 updates. AI recommendation: (a), see R13 | AI-058 (every MANUAL and RESOURCE_CHANGE re-solve of a pending request); AI-059 (RESOURCE_CHANGE path) | The chosen option written in DEC-02 / CT-10 / CT-15 (and the schema for (c)); a MySQL test that regenerating a request with a `PENDING_REVIEW` and with a `MODIFIED_BY_STAFF` version succeeds, and that a failed run leaves the previous version current |
 | INT-Q4 (extended) | QA Team / domain reviewer; AI Team for the selection rule | Rationale templates (AI-009 criterion 3) | Besides the rows (code, version, text) and the language: which template goes with which option (AI rank 1, AI alternatives, FIFO), and whether any template needs `{terminal}`, `{delta_minutes}` or `{constraint}` `{value}` `{limit}` `{unit}` for options, with their definitions (AI-057 fills only `vessel`, `berth`, `etb`, `waiting_minutes`, `tug_count`, `window_start`, `window_end`) | AI-057 criteria 1 (FIFO, with R11 (a)) and 2 | Rows in `seed-spec.json`; `test_every_seeded_template_parses_and_renders` runs for each row |
 
 **Evidence for INT-B11 (2026-11-22):**
@@ -115,8 +115,8 @@ DEC-30 TR-01 / TR-02 are AI Team values (R8), not an external request.
 
 | ID | State now | What changed |
 |---|---|---|
-| INT-B6 | Open (Backend Team, DEC-08 owner) | Now a CT-17 Proposed change row (2026-12-09, AI-070): `w_part3` INSERT on `ml_model_versions` and UPDATE (`status`, `deployed_at`, `retired_at`). `register_version` and `promote` are built and tested on the test database's admin account; MySQL refuses `w_part3` (error 1142, tested). Open point for the Backend: DEC-08 says the Backend retires old rows, so it may prefer to run promotion itself, and then `w_part3` needs INSERT only (AI-070 task decision item 6b). `retraining_runs` stays with AI-104 |
-| INT-B7 | Open (Backend Team, optional) | Now a CT-17 Proposed change row (2026-12-09, AI-070): `artifact_sha256 CHAR(64) NULL` on `ml_model_versions`. Until then the `.sha256` sidecar is verified on every load |
+| INT-B6 | **Answered** (DEC-65, Closed 2026-12-09): `w_part3` inserts CHALLENGER rows only; the Backend promotes; no grant on `retraining_runs` yet | As first recorded: a CT-17 Proposed change row (2026-12-09, AI-070): `w_part3` INSERT on `ml_model_versions` and UPDATE (`status`, `deployed_at`, `retired_at`). `register_version` and `promote` are built and tested on the test database's admin account; MySQL refuses `w_part3` (error 1142, tested). Open point for the Backend: DEC-08 says the Backend retires old rows, so it may prefer to run promotion itself, and then `w_part3` needs INSERT only (AI-070 task decision item 6b). `retraining_runs` stays with AI-104 |
+| INT-B7 | **Delivered** (DEC-65): the column is in `schema.sql`; AI-070 does not write it yet | As first recorded: a CT-17 Proposed change row (2026-12-09, AI-070): `artifact_sha256 CHAR(64) NULL` on `ml_model_versions`. Until then the `.sha256` sidecar is verified on every load |
 
 ## Update 2026-12-09 (INT-Q4 delivered; AI-057)
 
@@ -133,8 +133,8 @@ DEC-30 TR-01 / TR-02 are AI Team values (R8), not an external request.
 **AI-070 follow-up (separate change, AI Team):** the code does not match DEC-65 (PortHub, Closed 2026-12-09).
 
 - `register_version` sets `status` on INSERT; the `w_part3` column grant excludes it.
-- `register_version` does not write `artifact_sha256`. The local `docs/ref/db/schema.sql` does not have the column yet, so it needs a PortHub sync first.
+- `register_version` does not write `artifact_sha256`. The local schema has the column since `SETUP-sync-porthub-1d0073a` (2026-12-29).
 - `promote` is the Backend's job under DEC-65, not `w_part3`'s.
-- INT-B6 is recorded as open above, but DEC-65 answers it.
+- `register_version` reads `ml_models` with `FOR UPDATE`, which `w_part3` may not do (MySQL error 1142); `FOR SHARE` is allowed.
 
-Found by reading the code and the PortHub grants; not run against the new grants.
+Found by reading the code and the PortHub grants; confirmed on 2026-12-29 against MySQL with the PortHub grants for `w_part3`.

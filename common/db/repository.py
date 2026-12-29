@@ -147,8 +147,7 @@ class WorkerRepository:
     def fill_vessel_nulls(self, vessel_id: int, values: Mapping[str, object]) -> bool:
         """Fill `flag_state` only where NULL (DEC-08). False: no such vessel.
 
-        `call_sign` is refused even while the pinned CT-15 v1.1 grant still lists it: DEC-64
-        makes it required and the Backend's, and CT-15 v1.2 (proposed) drops the grant.
+        `call_sign` is refused by name: DEC-64 makes it required and the Backend's.
         """
         if "call_sign" in values:
             raise WriteRefused("vessels.call_sign is the Backend's (DEC-64)")

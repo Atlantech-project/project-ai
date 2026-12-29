@@ -6,7 +6,7 @@ from typing import Final
 
 SYNTHETIC_PREFIX: Final = "SYNTHETIC"
 SYNTHETIC_LABEL: Final = "SYNTHETIC - generated test data, not operational data"
-GENERATOR_VERSION: Final = "1"
+GENERATOR_VERSION: Final = "2"  # 2: vessels have a call sign (DEC-64)
 START_DATE: Final = "2026-01-05 00:00:00"  # UTC; fixed so a seed alone decides the output
 
 # Tables in insert order: parents before the rows that point at them.
@@ -48,6 +48,7 @@ ASSUMPTIONS: Final = (
     "the channel depth. Feasibility tests must filter or expect that.",
     "IMO numbers are random, unique seven-digit numbers whose check digit is deliberately wrong, "
     "so none can be a real ship.",
+    "Call signs are SYN and the vessel number in six digits; they are not assigned call signs.",
     "Exact bytes depend on Python's random module (3.14 here); a Python upgrade can change "
     "them, and the samples are then regenerated from the register.",
     "Requests: source EXTERNAL through one synthetic external system, status SUBMITTED. "
@@ -56,7 +57,7 @@ ASSUMPTIONS: Final = (
     "One navigation channel (depth 16 m, width 250 m, 10 knots, datum LAT) with 4 waypoints.",
     "The port is at latitude 0, longitude 0 with no UN/LOCODE. Time zone is Africa/Cairo.",
     "Not generated: users, tides, weather, pilots, tug masters, containers, BAPLIE data, "
-    "recommendations. The schema copy is docs/ref/db/schema.sql (PortHub b4d2deb).",
+    "recommendations. The schema copy is docs/ref/db/schema.sql (PortHub 1d0073a).",
 )
 
 
