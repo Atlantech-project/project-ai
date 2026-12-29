@@ -8,14 +8,13 @@ volume with a hash check.
   raises for those cases, so a damaged model never crashes a worker and is never used.
 - `load_champion` is the strict form: `None` without a champion, `ArtifactError` on a damaged one.
 - `ArtifactStore` keeps artefacts under one root directory on the local volume (D8: never
-  uploaded anywhere). `ml_model_versions` has no hash column, so each artefact has a SHA-256
-  sidecar file next to it; `artifact_path` is relative to the root.
+  uploaded anywhere). Each artefact has a SHA-256 sidecar file next to it, and its row holds the
+  same hash in `artifact_sha256` (DEC-65); a load checks both, or only the sidecar when the row
+  has none. `artifact_path` is relative to the root.
 
-- `register_version` writes a new artefact (and its hash) and inserts a CHALLENGER row;
-  `promote` makes a CHALLENGER the CHAMPION and archives the previous one, in the caller's
-  transaction. Both write `ml_model_versions`, which no worker account may do until the DEC-08
-  retraining grants exist (INT-B6): MySQL refuses `w_part3` today, and only the test database's
-  admin account runs them. Phase 1 methods (rules and formulas) get no version rows.
+- `register_version` writes a new artefact (and its hash) and inserts its row, which MySQL makes a
+  CHALLENGER (DEC-65). Promotion to CHAMPION is the Backend's, after a human review. Phase 1
+  methods (rules and formulas) get no version rows.
 """
 
 import hashlib
@@ -31,7 +30,9 @@ from typing import Any, Final
 
 import sqlalchemy as sa
 
+from common.config import WorkerPart
 from common.db.connection import core_of
+from common.db.repository import WorkerRepository
 from common.db.tables import ML_MODEL_VERSIONS, ML_MODELS
 from common.runtime.logs import log_event
 from common.runtime.runs import Connection
@@ -39,8 +40,10 @@ from common.runtime.runs import Connection
 HASH_SUFFIX: Final = ".sha256"
 CHAMPION: Final = "CHAMPION"
 CHALLENGER: Final = "CHALLENGER"
-ARCHIVED: Final = "ARCHIVED"
 FALLBACK_EVENT: Final = "model_champion_fallback"
+_DUPLICATE_ENTRY: Final = 1062
+_VERSION_KEY: Final = "uq_mlv_model_version"
+_NAME_HASH_LENGTH: Final = 12
 
 
 class ModelKey(StrEnum):
@@ -66,7 +69,7 @@ class FallbackReason(StrEnum):
 
 class RegistryError(RuntimeError):
     """The registry rows break a rule the schema should already hold (for example two CHAMPIONs),
-    or a register / promote request does not fit them."""
+    or a register request does not fit them."""
 
 
 class ArtifactError(RuntimeError):
@@ -86,6 +89,7 @@ class ModelVersion:
     artifact_path: str
     trained_at: datetime
     deployed_at: datetime | None
+    artifact_sha256: str | None = None
 
 
 @dataclass(frozen=True)
@@ -113,6 +117,7 @@ def read_champion(connection: Connection, model_key: ModelKey) -> ModelVersion |
             v.c.version_no,
             v.c.status,
             v.c.artifact_path,
+            v.c.artifact_sha256,
             v.c.trained_at,
             v.c.deployed_at,
         )
@@ -138,6 +143,7 @@ def _version_of(model_key: ModelKey, row: Mapping[Any, Any]) -> ModelVersion:
         artifact_path=row["artifact_path"],
         trained_at=row["trained_at"],
         deployed_at=row["deployed_at"],
+        artifact_sha256=row["artifact_sha256"],
     )
 
 
@@ -152,7 +158,7 @@ def load_champion(
     version = read_champion(connection, model_key)
     if version is None:
         return None
-    data, digest = store.load(version.artifact_path)
+    data, digest = store.load(version.artifact_path, version.artifact_sha256)
     return LoadedModel(version, data, digest)
 
 
@@ -170,7 +176,7 @@ def resolve_champion(
     if version is None:
         return _fallback(model_key, FallbackReason.NO_CHAMPION, None)
     try:
-        data, digest = store.load(version.artifact_path)
+        data, digest = store.load(version.artifact_path, version.artifact_sha256)
     except ArtifactError as error:
         return _fallback(model_key, error.reason or FallbackReason.UNSAFE_PATH, version.id)
     return LoadedModel(version, data, digest)
@@ -198,74 +204,59 @@ def register_version(
     training_window: tuple[datetime, datetime] | None = None,
     training_row_count: int | None = None,
 ) -> ModelVersion:
-    """Insert the next version as a CHALLENGER and write its artefact and hash.
+    """Insert the next version and write its artefact and hash, as `w_part3` (DEC-65).
 
-    The row is inserted first and the file written second, both before the caller commits: a
-    failed write raises and the caller rolls the row back. A file left by a failed commit is
-    accepted on retry only with the same bytes (`ArtifactStore.save`).
+    `status` is left to its default, CHALLENGER. The row is inserted first and the file written
+    second, both before the caller commits: a failed write raises and the caller rolls the row
+    back. A file left behind that way stops nobody, because its name holds its own hash.
+
+    A number taken meanwhile is skipped. When three or more registrations of one model collide,
+    MySQL may instead end one with a deadlock (1213). That rolls back the caller's whole
+    transaction, so it propagates and the caller runs its transaction again.
     """
     core = core_of(connection)
     m, v = ML_MODELS, ML_MODEL_VERSIONS
-    model_id = core.execute(
-        sa.select(m.c.id).where(m.c.model_key == model_key.value).with_for_update()
-    ).scalar()
+    model_id = core.execute(sa.select(m.c.id).where(m.c.model_key == model_key.value)).scalar()
     if model_id is None:
         raise RegistryError(f"{model_key} has no ml_models row (CT-18 seed)")
     last = core.execute(
         sa.select(sa.func.max(v.c.version_no)).where(v.c.ml_model_id == model_id)
     ).scalar()
-    version_no = (last or 0) + 1
-    artifact_path = store.path_for(model_key, version_no)
+    digest = hashlib.sha256(artifact).hexdigest()
     start, end = training_window if training_window is not None else (None, None)
-    version_id = core.execute(
-        v.insert().values(
-            ml_model_id=model_id,
-            version_no=version_no,
-            status=CHALLENGER,
-            hyperparameters=dict(hyperparameters) if hyperparameters is not None else None,
-            training_window_start=start,
-            training_window_end=end,
-            training_row_count=training_row_count,
-            artifact_path=artifact_path,
-            trained_at=trained_at,
-        )
-    ).lastrowid
+    repository = WorkerRepository(connection, WorkerPart.PART3)
+    version_no = (last or 0) + 1
+    while True:
+        artifact_path = store.path_for(model_key, version_no, digest)
+        row = {
+            "ml_model_id": model_id,
+            "version_no": version_no,
+            "hyperparameters": dict(hyperparameters) if hyperparameters is not None else None,
+            "training_window_start": start,
+            "training_window_end": end,
+            "training_row_count": training_row_count,
+            "artifact_path": artifact_path,
+            "artifact_sha256": digest,
+            "trained_at": trained_at,
+        }
+        try:
+            version_id = repository.insert(ML_MODEL_VERSIONS.name, row)
+            break
+        except sa.exc.IntegrityError as error:
+            if not _number_is_taken(error):
+                raise
+            # Another registration committed this number. Reading the maximum again would not show
+            # it (REPEATABLE READ), and a locking read could deadlock two registrations.
+            version_no += 1
     store.save(artifact_path, artifact)
     return ModelVersion(
-        int(version_id), model_key, version_no, CHALLENGER, artifact_path, trained_at, None
+        version_id, model_key, version_no, CHALLENGER, artifact_path, trained_at, None, digest
     )
 
 
-def promote(
-    connection: Connection, model_key: ModelKey, version_id: int, *, now: datetime
-) -> ModelVersion:
-    """Make a CHALLENGER the CHAMPION (`deployed_at` = now) and archive the previous CHAMPION
-    (`retired_at` = now), in the caller's transaction. The schema keeps one CHAMPION per model.
-    """
-    core = core_of(connection)
-    m, v = ML_MODELS, ML_MODEL_VERSIONS
-    row = (
-        core.execute(
-            sa.select(v.c.id, v.c.version_no, v.c.status, v.c.artifact_path, v.c.trained_at)
-            .select_from(v.join(m, m.c.id == v.c.ml_model_id))
-            .where(v.c.id == version_id, m.c.model_key == model_key.value)
-            .with_for_update()
-        )
-        .mappings()
-        .first()
-    )
-    if row is None or row["status"] != CHALLENGER:
-        found = "missing" if row is None else row["status"]
-        raise RegistryError(f"{model_key} version {version_id} is not a CHALLENGER: {found}")
-    model_id = sa.select(m.c.id).where(m.c.model_key == model_key.value).scalar_subquery()
-    # Archive first: `champion_key` is UNIQUE, so two CHAMPIONs never exist, even mid-transaction.
-    core.execute(
-        v.update()
-        .where(v.c.ml_model_id == model_id, v.c.status == CHAMPION)
-        .values(status=ARCHIVED, retired_at=now)
-    )
-    core.execute(v.update().where(v.c.id == version_id).values(status=CHAMPION, deployed_at=now))
-    return _version_of(model_key, {**row, "status": CHAMPION, "deployed_at": now})
+def _number_is_taken(error: sa.exc.IntegrityError) -> bool:
+    code, message = (*getattr(error.orig, "args", ()), None, None)[:2]
+    return code == _DUPLICATE_ENTRY and _VERSION_KEY in str(message)
 
 
 @dataclass(frozen=True)
@@ -274,11 +265,15 @@ class ArtifactStore:
 
     root: Path
 
-    def path_for(self, model_key: ModelKey, version_no: int) -> str:
-        """The `artifact_path` of a new version: `<model_key>/v<version_no>/model.bin`."""
+    def path_for(self, model_key: ModelKey, version_no: int, sha256: str) -> str:
+        """The `artifact_path` of a new version: `<model_key>/v<version_no>/model-<hash>.bin`.
+
+        `<hash>` is the start of the artefact's SHA-256, so a file left by a registration that never
+        committed can't take the name of another artefact with the same number.
+        """
         if version_no <= 0:
             raise ArtifactError(f"version_no must be positive: {version_no}")
-        return f"{model_key.value}/v{version_no}/model.bin"
+        return f"{model_key.value}/v{version_no}/model-{sha256[:_NAME_HASH_LENGTH]}.bin"
 
     def save(self, artifact_path: str, data: bytes) -> str:
         """Write the artefact and its hash; refuse to overwrite. Returns the SHA-256 hex digest."""
@@ -289,12 +284,14 @@ class ArtifactStore:
                 return digest  # the same bytes again (a retried register): nothing rewritten
             raise ArtifactError(f"artefact already exists: {artifact_path}")
         target.parent.mkdir(parents=True, exist_ok=True)
-        _atomic_write(target, data)
+        # The hash first: a save that stops halfway leaves no artefact, so it can be repeated.
         _atomic_write(_sidecar(target), f"{digest}\n".encode("ascii"))
+        _atomic_write(target, data)
         return digest
 
-    def load(self, artifact_path: str) -> tuple[bytes, str]:
-        """The artefact bytes and digest, after checking them against the sidecar."""
+    def load(self, artifact_path: str, recorded_sha256: str | None = None) -> tuple[bytes, str]:
+        """The artefact bytes and digest, after checking them against the sidecar and, when given,
+        the hash recorded in `artifact_sha256`."""
         target = self._resolve(artifact_path)
         sidecar = _sidecar(target)
         if not target.is_file():
@@ -326,6 +323,11 @@ class ArtifactStore:
         if actual != expected:
             raise ArtifactError(
                 f"artefact hash mismatch for {artifact_path}", FallbackReason.HASH_MISMATCH
+            )
+        if recorded_sha256 is not None and actual != recorded_sha256:
+            raise ArtifactError(
+                f"artefact does not match its artifact_sha256: {artifact_path}",
+                FallbackReason.HASH_MISMATCH,
             )
         return data, actual
 
