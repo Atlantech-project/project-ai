@@ -21,7 +21,7 @@ Setup record (not in the backlog), written for the owning teams. Each item says 
 |---|---|---|---|---|---|
 | INT-Q1 | Medium | Stowage upper bounds, or a corrected corpus case 12 | The case expects `LOC+147+9999999` (bay 999, row 99, tier 99) to be out of bounds and its message says "99/99/99"; no document gives the upper bounds of bay, row and tier | AI-031 case 12 (skipped; re-checked 2026-11-22: PortHub `main` schema, Contracts and Decisions still give no maxima) | Bounds written in CT-24 or CT-12, or the case changed |
 | INT-Q2 | Medium | CT-24 Proposed change for new issue codes | AI-031's seven codes (`MALFORMED_CONTAINER_NUMBER`, `MALFORMED_TEMPERATURE`, `MALFORMED_OOG`, `MISSING_PORT_OF_DISCHARGE`, `VESSEL_NAME_MISMATCH`, `SIZE_TYPE_CHANGED`; `MALFORMED_CALL_SIGN` added 2026-11-22, R12) and AI-023's three (`docs/followups/contracts-followup.md` item 3) | Corpus coverage | CT-24 lists the codes Not an AI implementation blocker: `MALFORMED_CALL_SIGN` is merged (PR #61) and AI-031 is `DONE` |
-| INT-Q3 | Medium | Real recorded provider payloads and the real tide (DEC-34 gate) | Recorded forecasts for AI-020 and the tide from AI-042, to re-run the AI-044 table tests | AI-048 `DONE` | Tests pass on real data |
+| INT-Q3 | Medium | Real recorded provider payloads and the real tide (DEC-34 gate) | Recorded forecasts for AI-020 and the tide from AI-042, to re-run the AI-044 table tests | AI-048 `DONE` | Tests pass on real data · 2026-12-30: run by AI-048 on the 2026-12-07 recording and the EOT20 tide, 7 series, all passed; limits SYNTHETIC (none approved). Acceptance pending |
 
 ## Frontend Team
 
@@ -138,3 +138,11 @@ DEC-30 TR-01 / TR-02 are AI Team values (R8), not an external request.
 - `register_version` reads `ml_models` with `FOR UPDATE`, which `w_part3` may not do (MySQL error 1142); `FOR SHARE` is allowed.
 
 Found by reading the code and the PortHub grants; confirmed on 2026-12-29 against MySQL with the PortHub grants for `w_part3`.
+
+## Update 2026-12-30 (AI-048 Part 1 run)
+
+**Questions for the Backend Team (drafted, not sent):**
+
+1. `blocked_periods` has no reason column, so a period with missing readings looks like one over a limit. Can one be added?
+2. When a request leaves `CUSTOMS_APPROVED` during a Part 1 run, the run ends FAILED with `PRECONDITION_FAILED`. Should staff see that as a failure?
+3. Entry windows cover the next 72 hours from the run, whatever the `requested_eta`. For a vessel due later, should the Backend start or repeat the run closer to the ETA?

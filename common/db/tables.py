@@ -731,7 +731,8 @@ YARD_RUNS: Final = sa.Table(
     sa.Column("result_handled_at", UtcDateTime()),
 )
 
-# Tables the Part 2 port-state loader only reads (AI-050); the Backend owns them (CT-15).
+# Tables the Part 2 port-state loader (AI-050) and the Part 1 run (AI-048) only read; the Backend
+# owns them (CT-15).
 
 BERTH_TERMINALS: Final = sa.Table(
     "berth_terminals",
@@ -753,6 +754,20 @@ BERTHS: Final = sa.Table(
     sa.Column("status", KnownEnum("ACTIVE", "MAINTENANCE", "INACTIVE"), nullable=False),
     sa.Column("latitude", mysql.DECIMAL(9, 6)),
     sa.Column("longitude", mysql.DECIMAL(9, 6)),
+    sa.Column("updated_at", UtcDateTime(fsp=6), nullable=False),
+)
+
+NAVIGATION_CHANNELS: Final = sa.Table(
+    "navigation_channels",
+    metadata,
+    sa.Column("id", _ID, primary_key=True),
+    sa.Column("name", mysql.VARCHAR(100), nullable=False),
+    sa.Column("depth", mysql.DECIMAL(6, 2), nullable=False),
+    sa.Column("depth_datum", mysql.VARCHAR(40), nullable=False),
+    sa.Column("width", mysql.DECIMAL(7, 2), nullable=False),
+    sa.Column("speed_limit_knots", mysql.DECIMAL(4, 1), nullable=False),
+    sa.Column("is_active", mysql.TINYINT(1), nullable=False),
+    sa.Column("created_at", UtcDateTime(), nullable=False),
     sa.Column("updated_at", UtcDateTime(fsp=6), nullable=False),
 )
 
