@@ -7,14 +7,16 @@ them through `WorkerRepository` and returns the `JobResult`; the shared runtime 
 them together with the guarded `solver_runs` update, or rolls everything back (CT-08, NFR-REL-5).
 
 Ownership (DEC-02, CT-15): the worker inserts `recommendations` (always `PENDING_REVIEW`), options,
-tugs, factors and `solver_run_model_versions`, and completes its own `solver_runs` row. It never
-changes another recommendation or a `berthing_requests` status: the Backend does that on C-06.
+tugs, factors and `solver_run_model_versions`, and completes its own `solver_runs` row. It changes
+no `berthing_requests` status, and one thing on another recommendation:
 
-**Regenerate (INT-B11).** `uq_rec_active` allows one current INITIAL version per request, and only
-the Backend may set the previous one to `REPLACED`, after C-06 (DEC-02, CT-10). So a request that
-already has a current INITIAL version cannot get a new one written. `plan_run` refuses such a run
-with `PRECONDITION_FAILED` before writing anything, so the previous version stays current. First
-recommendations and `DELAY_REPLAN` proposals (`active_key` NULL) are not affected.
+**Regenerate (CT-10 v1.3, DEC-02 amendment).** `uq_rec_active` allows one current INITIAL version
+per request, so `write_run` sets the previous one to `REPLACED` just before it inserts the new one,
+in the same transaction. Only `PENDING_REVIEW` and `MODIFIED_BY_STAFF` can be replaced. A request
+without a new version keeps its current one, and a `DELAY_REPLAN` proposal (`active_key` NULL)
+replaces nothing. The caller reads the versions before the solve and again before the write: if one
+changed meanwhile (staff overrode or confirmed it), the run fails with `PRECONDITION_FAILED` and
+writes nothing, so staff's version is never lost.
 
 **CT-10 v1.1 codes.** Approved CT-10 v1.1 closes the STRUCTURAL `binding_constraints` list. B2 can
 also give `PILOT_RANK_LIMIT` and `TUG_COUNT`, which are only Proposed (INT-B1); they are written
@@ -97,10 +99,19 @@ class OptionRow:
 
 
 @dataclass(frozen=True)
+class CurrentVersion:
+    """A request's current INITIAL recommendation (`active_key` not NULL)."""
+
+    recommendation_id: int
+    status: str
+
+
+@dataclass(frozen=True)
 class RecommendationRow:
     request_id: int
     values: Mapping[str, object]  # every column but `id`
     options: tuple[OptionRow, ...]
+    replaces: int | None  # the previous version's id, set to REPLACED first
 
 
 @dataclass(frozen=True)
@@ -130,17 +141,21 @@ def read_template_catalog(connection: Connection) -> TemplateCatalog:
     )
 
 
-def read_current_versions(connection: Connection, request_ids: Sequence[int]) -> dict[int, str]:
-    """Request id → status of its current INITIAL recommendation (`active_key` not NULL)."""
+def read_current_versions(
+    connection: Connection, request_ids: Sequence[int]
+) -> dict[int, CurrentVersion]:
+    """Request id → its current INITIAL recommendation; `uq_rec_active` allows one."""
     if not request_ids:
         return {}
     r = RECOMMENDATIONS
     rows = core_of(connection).execute(
-        sa.select(r.c.berthing_request_id, r.c.status).where(
+        sa.select(r.c.berthing_request_id, r.c.id, r.c.status).where(
             r.c.berthing_request_id.in_(list(request_ids)), r.c.active_key.is_not(None)
         )
     )
-    return {int(row.berthing_request_id): str(row.status) for row in rows}
+    return {
+        int(row.berthing_request_id): CurrentVersion(int(row.id), str(row.status)) for row in rows
+    }
 
 
 # --- plan -----------------------------------------------------------------------------------
@@ -155,7 +170,8 @@ def plan_run(
     estimates: Mapping[tuple[int, int], OptionEstimate],
     term_ids: Mapping[str, int],
     constraint_type_ids: Mapping[str, int],
-    current_versions: Mapping[int, str],
+    previous_versions: Mapping[int, CurrentVersion],
+    current_versions: Mapping[int, CurrentVersion],
     model_version_ids: Sequence[int],
     generated_at: datetime,
 ) -> RunPlan:
@@ -164,7 +180,8 @@ def plan_run(
     - `state_requests`: request id → `requested_terminal_id`; `proposals`: request id → the
       CONFIRMED `entry_window_proposals.id` (from the AI-050 snapshot, see `request_facts`).
     - `estimates` and `rationales` hold one entry per option, keyed by (request id, rank).
-    - `current_versions`: from `read_current_versions`.
+    - `previous_versions` and `current_versions`: `read_current_versions` before the solve, and
+      again in the write transaction.
     """
     if generated_at.utcoffset() is None:
         raise PersistError("generated_at must be timezone-aware")
@@ -179,7 +196,7 @@ def plan_run(
             raise PersistError(f"{name}s don't match the options: {sorted(keys ^ expected)}")
 
     written = [r for r in outcome.requests if r.options]
-    _refuse_current_versions(written, current_versions)
+    replaces = _versions_to_replace(written, previous_versions, current_versions)
     recommendations = []
     for request in sorted(written, key=lambda r: r.request_id):
         if request.outcome is RequestResult.NO_FEASIBLE_PLAN:
@@ -217,6 +234,7 @@ def plan_run(
                     "generated_at": generated_at,
                 },
                 tuple(options),
+                replaces.get(request.request_id),
             )
         )
     return RunPlan(outcome, tuple(recommendations), tuple(sorted(set(model_version_ids))))
@@ -235,27 +253,37 @@ def request_facts(
     return terminals, proposals
 
 
-def _refuse_current_versions(
-    written: Sequence[RequestOutcome], current_versions: Mapping[int, str]
-) -> None:
-    blocked = []
+def _versions_to_replace(
+    written: Sequence[RequestOutcome],
+    previous: Mapping[int, CurrentVersion],
+    current: Mapping[int, CurrentVersion],
+) -> dict[int, int]:
+    """Request id → the version its new INITIAL one replaces. One refusal stops the whole run."""
+    replaces = {}
+    refused = []
     for request in written:
         request_id = request.request_id
-        if request.purpose != INITIAL or request_id not in current_versions:
+        if request.purpose != INITIAL:
             continue
-        status = current_versions[request_id]
-        if status == "CONFIRMED":
-            blocked.append(
+        before, now = previous.get(request_id), current.get(request_id)
+        if now is not None and now.status == "CONFIRMED":
+            refused.append(
                 f"request {request_id} has a CONFIRMED version; only REPLAN may re-solve it (CT-10)"
             )
-        else:
-            blocked.append(
-                f"request {request_id} already has a current INITIAL version ({status}); writing "
-                "a new one needs the previous one REPLACED first, which only the Backend may do "
-                "after C-06 (uq_rec_active, DEC-02; INT-B11)"
+        elif now != before:
+            refused.append(
+                f"the current version of request {request_id} changed during the solve: "
+                f"{_describe(before)} before, {_describe(now)} now (CT-10)"
             )
-    if blocked:
-        raise JobError(ErrorCategory.PRECONDITION_FAILED, "; ".join(blocked))
+        elif now is not None:
+            replaces[request_id] = now.recommendation_id
+    if refused:
+        raise JobError(ErrorCategory.PRECONDITION_FAILED, "; ".join(refused))
+    return replaces
+
+
+def _describe(version: CurrentVersion | None) -> str:
+    return "none" if version is None else f"{version.recommendation_id} {version.status}"
 
 
 def _option_values(
@@ -337,9 +365,20 @@ def _factor_values(
 
 
 def write_run(repo: WorkerRepository, run_id: int, plan: RunPlan) -> JobResult:
-    """Insert the plan's rows and return the result whose run columns complete `solver_runs`."""
+    """Write the plan's rows and return the result whose run columns complete `solver_runs`.
+
+    Each previous version is replaced just before its new one is inserted. The guarded update sees
+    the latest committed row, so a version changed since `plan_run` still stops the run.
+    """
     recommendation_ids: dict[int, int] = {}
     for recommendation in plan.recommendations:
+        previous = recommendation.replaces
+        if previous is not None and not repo.replace_recommendation(previous):
+            raise JobError(
+                ErrorCategory.PRECONDITION_FAILED,
+                f"recommendation {previous} of request {recommendation.request_id} changed before "
+                "it could be replaced (CT-10)",
+            )
         rec_id = repo.insert("recommendations", {**recommendation.values, "solver_run_id": run_id})
         recommendation_ids[recommendation.request_id] = rec_id
         for option in recommendation.options:

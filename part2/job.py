@@ -4,8 +4,8 @@ CT-10 and the AI-011 runtime. The runtime claims the run (QUEUED → RUNNING, so
 message is not handled twice), retries technical errors, and commits the handler's writes with the
 guarded `solver_runs` update, or rolls everything back and sends a FAILED C-06. The handler:
 
-1. reads the scope from the trigger entries (`part2.replan`), the run's horizon, and checks each
-   REPLAN entry names its request's CONFIRMED plan;
+1. reads the scope from the trigger entries (`part2.replan`), the run's horizon and each request's
+   current version, and checks each REPLAN entry names its request's CONFIRMED plan;
 2. loads the AI-050 snapshot, the B2 context (AI-060 loader) and the B3 inputs;
 3. times each request with B3 (AI-052); a request B3 can't time is `NO_FEASIBLE_PLAN` with
    `ENTRY_WINDOW` "No service time (B3): <reason>", as AI-056 does (CT-10 v1.2 `NOT_SOLVED` is only
@@ -13,8 +13,9 @@ guarded `solver_runs` update, or rolls everything back and sends a FAILED C-06. 
 4. pins the started components of REPLAN requests and solves with fallback (AI-056, B5);
 5. builds the rationale (AI-057: factors, and the INT-Q4 template chosen per option from its
    request's source, purpose, rank, waiting and tugs) and the B4 level per option (AI-053), and
-   writes through AI-058, which refuses a regenerate before any write (INT-B11). A selected
-   template with no active row is a CONFIGURATION_ERROR.
+   writes through AI-058, which replaces the previous version of a re-solved request (CT-10
+   v1.3), or fails the run if that version changed since step 1. A selected template with no
+   active row is a CONFIGURATION_ERROR.
 
 B4 gets no forecast: no forecast feed exists yet (AI-020, AI-021) and no rule says which
 `forecast_runs` row a solve uses, so the level is NULL under DEC-21 rule 5 ("forecast missing").
@@ -95,6 +96,7 @@ def handler(context: JobContext) -> JobResult:
     try:
         horizon_start, horizon_end = read_run_horizon(connection, run_id)
         check_replan_plans(connection, scope.replan_plans)
+        previous_versions = read_current_versions(connection, scope.request_ids)
     finally:
         core.rollback()  # load_port_state needs no open transaction
 
@@ -175,6 +177,7 @@ def handler(context: JobContext) -> JobResult:
         estimates=estimates,
         term_ids=read_objective_term_ids(connection),
         constraint_type_ids={c.code: c.id for c in filter_context.constraint_types},
+        previous_versions=previous_versions,
         current_versions=read_current_versions(connection, scope.request_ids),
         model_version_ids=(),  # Phase 1 uses no ML model version (no CHAMPION, OD-17)
         generated_at=datetime.now(UTC),

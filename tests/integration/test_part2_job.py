@@ -24,6 +24,7 @@ from common.db.connection import connect_worker, dispose_engines
 from common.runtime.envelope import load_schemas
 from common.runtime.worker import AI_RESULTS_QUEUE, Worker, connect_redis
 from part2 import job, persist
+from part2.outcomes import handle_solve
 from part2.solver import cpsat
 from tests.support.port_db import PortDatabase, seed_row
 from tests.support.services import ServiceSettings
@@ -505,7 +506,7 @@ def test_every_option_gets_its_seeded_template_and_params(port: Port) -> None:
             assert code in ("BERTH_ALT_WAIT", "BERTH_ALT_RESOURCES")
 
 
-# --- MANUAL and RESOURCE_CHANGE: written without a current version, refused with one ---------
+# --- MANUAL and RESOURCE_CHANGE: a new version, which replaces an unconfirmed current one ------
 
 
 def test_manual_for_a_request_without_a_current_version_is_written(port: Port) -> None:
@@ -519,37 +520,201 @@ def test_manual_for_a_request_without_a_current_version_is_written(port: Port) -
     )
 
 
-@pytest.mark.parametrize(
-    ("trigger", "current", "message"),
-    [
-        ("MANUAL", "PENDING_REVIEW", "INT-B11"),
-        ("RESOURCE_CHANGE", "MODIFIED_BY_STAFF", "INT-B11"),
-        ("RESOURCE_CHANGE", "CONFIRMED", "only REPLAN"),
-    ],
-)
-def test_a_re_solve_of_a_request_with_a_current_version_fails_and_keeps_it(
-    port: Port, trigger: str, current: str, message: str
-) -> None:
-    request = port.request(status="RECOMMENDATION_GENERATED")
-    previous = port.recommendation(request, current)
-    run = port.run(trigger)
+def regenerate(port: Port, trigger: str, *requests: int) -> dict[str, Any]:
     extra: dict[str, Any] = (
         {"requested_by_user_id": 1}
         if trigger == "MANUAL"
         else {"changed_resources": [{"type": "TUG", "id": port.tugs[0]}]}
     )
-    port.send(run, [entry(trigger, request, **extra)])
+    return entry(trigger, *requests, **extra)
 
+
+def versions(port: Port, request: int) -> tuple[Any, ...]:
+    return port.fetch(
+        "SELECT id, status, source FROM recommendations WHERE berthing_request_id = %s ORDER BY id",
+        request,
+    )
+
+
+def during_the_solve(
+    monkeypatch: pytest.MonkeyPatch, port: Port, *statements: tuple[str, tuple[object, ...]]
+) -> None:
+    """Commit `statements` as the Backend, once the worker is solving."""
+    real = handle_solve
+
+    def solve(*args: Any, **kwargs: Any) -> Any:
+        with port.root.cursor() as cursor:
+            for query, values in statements:
+                cursor.execute(query, values)
+        port.root.commit()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(job, "handle_solve", solve)
+
+
+def assert_refused(port: Port, run: int) -> None:
     [c06] = port.completions()
     assert (c06["status"], c06["outcome"], c06["error_category"]) == (
         "FAILED",
         "GENERATION_FAILED",
         "PRECONDITION_FAILED",
     )
-    status, detail = port.run_row(run)
-    assert status == "ERROR" and message in detail["failure_reason"]["message"]
-    assert port.fetch("SELECT id, status FROM recommendations") == ((previous, current),)
+    assert port.run_row(run)[0] == "ERROR"
     assert port.fetch("SELECT COUNT(*) FROM recommendation_options") == ((0,),)
+
+
+@pytest.mark.parametrize(
+    ("trigger", "current"),
+    [
+        ("MANUAL", "PENDING_REVIEW"),
+        ("MANUAL", "MODIFIED_BY_STAFF"),
+        ("RESOURCE_CHANGE", "PENDING_REVIEW"),
+        ("RESOURCE_CHANGE", "MODIFIED_BY_STAFF"),
+    ],
+)
+def test_a_re_solve_replaces_the_current_version(port: Port, trigger: str, current: str) -> None:
+    request = port.request(status="RECOMMENDATION_GENERATED")
+    previous = port.recommendation(request, current)
+    run = port.run(trigger)
+    port.send(run, [regenerate(port, trigger, request)])
+
+    [c06] = port.completions()
+    assert (c06["status"], c06["outcome"]) == ("DONE", "SOLVED")
+    old, new = versions(port, request)
+    assert old[:2] == (previous, "REPLACED")
+    assert new[1:] == ("PENDING_REVIEW", "AI")
+    assert port.run_row(run)[1]["requests"][0]["recommendation_id"] == new[0]
+    # The request's own status is the Backend's (DEC-02).
+    assert port.fetch("SELECT status FROM berthing_requests") == (("RECOMMENDATION_GENERATED",),)
+
+
+def test_a_re_solve_of_a_confirmed_request_fails_and_keeps_it(port: Port) -> None:
+    request = port.request(status="RECOMMENDATION_GENERATED")
+    previous = port.recommendation(request, "CONFIRMED")
+    run = port.run("RESOURCE_CHANGE")
+    port.send(run, [regenerate(port, "RESOURCE_CHANGE", request)])
+
+    assert_refused(port, run)
+    assert "only REPLAN" in port.run_row(run)[1]["failure_reason"]["message"]
+    assert versions(port, request) == ((previous, "CONFIRMED", "AI"),)
+
+
+def test_a_fifo_fallback_replaces_the_current_version(
+    port: Port, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cpsat, "_run", lambda *a, **k: cpsat._Outcome(cp_model.UNKNOWN, {}))
+    request = port.request(status="RECOMMENDATION_GENERATED")
+    previous = port.recommendation(request, "PENDING_REVIEW")
+    port.send(port.run("MANUAL"), [regenerate(port, "MANUAL", request)])
+
+    assert port.completions()[0]["outcome"] == "FIFO_FALLBACK"
+    old, new = versions(port, request)
+    assert (old[:2], new[1:]) == ((previous, "REPLACED"), ("PENDING_REVIEW", "FIFO"))
+
+
+def test_only_the_requests_with_a_new_plan_lose_their_current_version(port: Port) -> None:
+    solved = port.request(status="RECOMMENDATION_GENERATED")
+    before = port.recommendation(solved, "PENDING_REVIEW")
+    stuck = port.request(status="RECOMMENDATION_GENERATED", loa=300)  # no berth takes it
+    kept = port.recommendation(stuck, "MODIFIED_BY_STAFF")
+    port.send(port.run("MANUAL"), [regenerate(port, "MANUAL", solved, stuck)])
+
+    assert port.completions()[0]["outcome"] == "PARTIALLY_SOLVED"
+    old, new = versions(port, solved)
+    assert (old[:2], new[1]) == ((before, "REPLACED"), "PENDING_REVIEW")
+    assert versions(port, stuck) == ((kept, "MODIFIED_BY_STAFF", "AI"),)
+
+
+def test_a_re_solve_with_no_feasible_plan_keeps_the_current_version(port: Port) -> None:
+    request = port.request(status="RECOMMENDATION_GENERATED", loa=300)
+    kept = port.recommendation(request, "PENDING_REVIEW")
+    port.send(port.run("MANUAL"), [regenerate(port, "MANUAL", request)])
+    assert port.completions()[0]["outcome"] == "NO_FEASIBLE_PLAN"
+    assert versions(port, request) == ((kept, "PENDING_REVIEW", "AI"),)
+
+
+@pytest.mark.parametrize("failures", [1, 2])
+def test_a_technical_failure_after_the_replacement_is_undone(
+    port: Port, monkeypatch: pytest.MonkeyPatch, failures: int
+) -> None:
+    real = persist.write_run
+    calls: list[int] = []
+
+    def flaky(repo: Any, run_id: int, plan: Any) -> Any:
+        result = real(repo, run_id, plan)
+        calls.append(run_id)
+        if len(calls) <= failures:
+            raise RuntimeError("SYNTHETIC failure after the writes")
+        return result
+
+    monkeypatch.setattr(job, "write_run", flaky)
+    request = port.request(status="RECOMMENDATION_GENERATED")
+    previous = port.recommendation(request, "PENDING_REVIEW")
+    port.send(port.run("MANUAL"), [regenerate(port, "MANUAL", request)])
+
+    assert len(calls) == 2  # PART2_SOLVE: one retry
+    rows = versions(port, request)
+    if failures == 2:
+        assert port.completions()[0]["error_category"] == "INTERNAL_ERROR"
+        assert rows == ((previous, "PENDING_REVIEW", "AI"),)
+    else:
+        assert port.completions()[0]["outcome"] == "SOLVED"
+        assert [r[1] for r in rows] == ["REPLACED", "PENDING_REVIEW"] and rows[0][0] == previous
+
+
+def test_a_staff_override_during_the_solve_is_never_lost(
+    port: Port, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    request = port.request(status="RECOMMENDATION_GENERATED")
+    previous = port.recommendation(request, "PENDING_REVIEW")
+    during_the_solve(
+        monkeypatch,
+        port,
+        ("UPDATE recommendations SET status = 'REPLACED' WHERE id = %s", (previous,)),
+        (
+            "INSERT INTO recommendations (solver_run_id, berthing_request_id, terminal_id, "
+            "entry_window_proposal_id, status, generated_at) SELECT solver_run_id, "
+            "berthing_request_id, terminal_id, entry_window_proposal_id, 'MODIFIED_BY_STAFF', "
+            "generated_at FROM recommendations WHERE id = %s",
+            (previous,),
+        ),
+    )
+    run = port.run("MANUAL")
+    port.send(run, [regenerate(port, "MANUAL", request)])
+
+    assert_refused(port, run)
+    assert [r[1] for r in versions(port, request)] == ["REPLACED", "MODIFIED_BY_STAFF"]
+
+
+def test_a_confirmation_during_the_solve_fails_the_whole_run(
+    port: Port, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    confirmed = port.request(status="RECOMMENDATION_GENERATED")
+    first = port.recommendation(confirmed, "PENDING_REVIEW")
+    other = port.request(status="RECOMMENDATION_GENERATED")
+    second = port.recommendation(other, "PENDING_REVIEW")
+    during_the_solve(
+        monkeypatch,
+        port,
+        ("UPDATE recommendations SET status = 'CONFIRMED' WHERE id = %s", (first,)),
+    )
+    run = port.run("MANUAL")
+    port.send(run, [regenerate(port, "MANUAL", confirmed, other)])
+
+    assert_refused(port, run)
+    assert versions(port, confirmed) == ((first, "CONFIRMED", "AI"),)
+    assert versions(port, other) == ((second, "PENDING_REVIEW", "AI"),)  # CT-10: all or nothing
+
+
+def test_a_re_delivered_regenerate_changes_nothing(port: Port) -> None:
+    request = port.request(status="RECOMMENDATION_GENERATED")
+    port.recommendation(request, "PENDING_REVIEW")
+    run = port.run("MANUAL")
+    raw = port.send(run, [regenerate(port, "MANUAL", request)])
+    after = versions(port, request)
+    port.send(run, [], message=raw)
+    assert versions(port, request) == after and len(after) == 2
+    assert len(port.completions()) == 1
 
 
 def test_resource_change_for_a_request_without_a_current_version_is_written(port: Port) -> None:
@@ -764,6 +929,8 @@ def test_a_re_delivered_message_is_not_handled_twice(port: Port) -> None:
 
 def test_a_mixed_message_writes_each_request_with_its_own_purpose(port: Port) -> None:
     new = port.request()
+    regenerated = port.request(status="RECOMMENDATION_GENERATED")
+    previous = port.recommendation(regenerated, "PENDING_REVIEW")
     replanned = port.request(status="PLAN_CONFIRMED")
     rows = port.confirmed_plan(
         replanned, H0 + timedelta(hours=2), H0 + timedelta(hours=3, minutes=24)
@@ -771,24 +938,33 @@ def test_a_mixed_message_writes_each_request_with_its_own_purpose(port: Port) ->
     run = port.run("REPLAN")
     port.send(
         run,
-        [entry("NEW_REQUEST", new), entry("REPLAN", replanned, operational_plan_id=rows["plan"])],
+        [
+            entry("NEW_REQUEST", new),
+            regenerate(port, "MANUAL", regenerated),
+            entry("REPLAN", replanned, operational_plan_id=rows["plan"]),
+        ],
     )
 
     assert port.completions()[0]["outcome"] == "SOLVED"
     written = port.fetch(
         "SELECT berthing_request_id, status, purpose FROM recommendations WHERE id <> %s "
-        "ORDER BY berthing_request_id",
+        "ORDER BY berthing_request_id, id",
         rows["recommendation"],
     )
     assert written == (
         (new, "PENDING_REVIEW", "INITIAL"),
+        (regenerated, "REPLACED", "INITIAL"),
+        (regenerated, "PENDING_REVIEW", "INITIAL"),
         (replanned, "PENDING_REVIEW", "DELAY_REPLAN"),
     )
     _, detail = port.run_row(run)
     assert {r["request_id"]: r["purpose"] for r in detail["requests"]} == {
         new: "INITIAL",
+        regenerated: "INITIAL",
         replanned: "DELAY_REPLAN",
     }
+    assert versions(port, regenerated)[0][:2] == (previous, "REPLACED")
+    assert versions(port, replanned)[0][1] == "CONFIRMED"
 
 
 def test_a_request_that_does_not_exist_fails_the_run(port: Port) -> None:

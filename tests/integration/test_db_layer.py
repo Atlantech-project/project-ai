@@ -347,9 +347,6 @@ UPDATE_CASES = [
     for part, rights in WRITE_RIGHTS.items()
     for table, columns in rights.update.items()
     for column in sorted(columns)
-    # Granted since CT-15 v1.4 (INT-B11), but the repository has no method for it until AI-058
-    # adds the guarded REPLACED update. `test_worker_accounts.py` checks the grant itself.
-    if (table, column) != ("recommendations", "status")
 ]
 
 
@@ -377,6 +374,8 @@ def test_every_listed_update_succeeds(
             assert repository.update_terminal_recommendation(row_id, values)
         elif table == "baplie_files":
             assert repository.update_baplie_file(row_id, values)
+        elif table == "recommendations":
+            assert repository.replace_recommendation(row_id)
         else:
             assert repository.fill_vessel_nulls(row_id, values)
         connection.commit()
@@ -451,6 +450,39 @@ def test_a_worker_may_not_update_another_workers_table(worker: WorkerConnection)
         repository.update_own_run({"result_handled_at": None})
     with pytest.raises(WriteRefused, match="nothing to update"):
         repository.update_baplie_file(1, {})
+    with pytest.raises(WriteRefused, match="may not update recommendations"):
+        repository.replace_recommendation(1)
+
+
+@pytest.mark.parametrize(
+    ("status", "replaced"),
+    [
+        ("PENDING_REVIEW", True),
+        ("MODIFIED_BY_STAFF", True),
+        ("CONFIRMED", False),
+        ("REJECTED", False),
+        ("INVALIDATED", False),
+        ("REPLACED", False),
+    ],
+)
+def test_only_an_unconfirmed_current_version_can_be_replaced(
+    status: str, replaced: bool, port_db: PortDatabase, root: pymysql.connections.Connection[Any]
+) -> None:
+    """CT-10 v1.3: MySQL grants the column, so the guard on the value is the worker's."""
+    row_id = seed_row(root, "recommendations", status=status)
+    other = seed_row(root, "recommendations", status=status, berthing_request_id=999_999)
+    connection = _open(port_db, WorkerPart.PART2)
+    try:
+        assert (
+            WorkerRepository(connection, WorkerPart.PART2, 1).replace_recommendation(row_id)
+            is replaced
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    query = "SELECT status FROM recommendations WHERE id = "
+    assert _one(root, f"{query}{row_id}")[0] == ("REPLACED" if replaced else status)
+    assert _one(root, f"{query}{other}")[0] == status
 
 
 def test_a_worker_without_a_run_id_has_no_run_to_update(worker: WorkerConnection) -> None:
