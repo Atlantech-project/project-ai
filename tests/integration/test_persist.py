@@ -19,7 +19,7 @@ from common.config import WorkerPart, load_env_settings
 from common.db.connection import WorkerConnection, connect_worker, dispose_engines
 from common.db.repository import WorkerRepository
 from common.runtime.envelope import JobType
-from common.runtime.errors import JobError
+from common.runtime.errors import ErrorCategory, JobError
 from common.runtime.runs import RUN_TABLES, write_done
 from part2.filter import BindingConstraint, Kind, Option
 from part2.outcomes import PlannedOption, RequestOutcome, RequestResult, RunOutcome, SolveOutcome
@@ -235,6 +235,7 @@ def _plan(port: Port, worker: WorkerConnection, outcome: SolveOutcome) -> Any:
         estimates={(port.request, o.rank): estimate for o in outcome.requests[0].options},
         term_ids=read_objective_term_ids(worker),
         constraint_type_ids={},
+        previous_versions=current,
         current_versions=current,
         model_version_ids=(port.model_version,),
         generated_at=NOW,
@@ -324,22 +325,48 @@ def test_a_first_recommendation_is_written_and_fully_traceable(
 
 
 @pytest.mark.parametrize("status", ["PENDING_REVIEW", "MODIFIED_BY_STAFF"])
-def test_a_regenerate_is_refused_and_the_previous_version_stays_current(
+def test_a_regenerate_replaces_the_previous_version_and_is_traceable(
     root: Any, worker: WorkerConnection, status: str
 ) -> None:
     port = Port(root)
     previous = port.recommendation(status)
-    with pytest.raises(JobError, match="INT-B11"):
-        _plan(port, worker, port.outcome())
+    _complete(port, worker, port.outcome())
 
+    rows = _fetch(
+        root, "SELECT id, status, solver_run_id, active_key FROM recommendations ORDER BY id"
+    )
+    assert rows[0][:2] == (previous, "REPLACED") and rows[0][3] is None
+    new = rows[1][0]
+    assert rows[1:] == ((new, "PENDING_REVIEW", port.run, port.request),)
+    assert _fetch(root, "SELECT DISTINCT recommendation_id FROM recommendation_options") == (
+        (new,),
+    )
+    [(detail,)] = _fetch(root, "SELECT result_detail FROM solver_runs WHERE id = %s", port.run)
+    assert json.loads(detail)["requests"][0]["recommendation_id"] == new
+
+
+@pytest.mark.parametrize("status", ["CONFIRMED", "REPLACED"])
+def test_a_version_changed_after_the_check_is_not_replaced(
+    root: Any, worker: WorkerConnection, status: str
+) -> None:
+    """The guarded update reads the latest committed row, whatever the snapshot showed."""
+    port = Port(root)
+    previous = port.recommendation("PENDING_REVIEW")
+    plan = _plan(port, worker, port.outcome())
+    with root.cursor() as cursor:  # staff act between the check and the write
+        cursor.execute("UPDATE recommendations SET status = %s WHERE id = %s", (status, previous))
+    root.commit()
+    with pytest.raises(JobError, match="changed") as caught:
+        write_run(WorkerRepository(worker, WorkerPart.PART2, port.run), port.run, plan)
+    assert caught.value.category is ErrorCategory.PRECONDITION_FAILED
+    worker.rollback()
     assert _fetch(root, "SELECT id, status FROM recommendations") == ((previous, status),)
-    assert _fetch(root, "SELECT COUNT(*) FROM recommendation_options") == ((0,),)
 
 
-def test_without_the_check_the_schema_would_refuse_the_insert(
+def test_without_the_replacement_the_schema_would_refuse_the_insert(
     root: Any, worker: WorkerConnection
 ) -> None:
-    """Why the check exists (INT-B11): `uq_rec_active` rejects a second current INITIAL row."""
+    """Why the old version goes first: `uq_rec_active` rejects a second current INITIAL row."""
     port = Port(root)
     port.recommendation("PENDING_REVIEW")
     repo = WorkerRepository(worker, WorkerPart.PART2, port.run)

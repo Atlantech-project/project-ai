@@ -15,6 +15,7 @@ from common.db.rights import BACKEND_ONLY_COLUMNS, WRITE_RIGHTS
 from common.db.tables import (
     BAPLIE_FILES,
     CONTAINERS,
+    RECOMMENDATIONS,
     TERMINAL_RECOMMENDATIONS,
     VESSELS,
     YARD_RUNS,
@@ -32,6 +33,8 @@ _INITIAL_STATUS: Final = {
     "entry_window_proposals": "PROPOSED",
     "recommendations": "PENDING_REVIEW",
 }
+# The versions `w_part2` may retire (CT-10 v1.3, DEC-02 amendment); a CONFIRMED one never.
+_REPLACEABLE: Final = ("PENDING_REVIEW", "MODIFIED_BY_STAFF")
 
 
 class WriteRefused(ValueError):
@@ -89,6 +92,20 @@ class WorkerRepository:
             .values(**values)
         )
         return self._updated_one(statement)
+
+    def replace_recommendation(self, recommendation_id: int) -> bool:
+        """Retire a request's previous version, before its new one is inserted (CT-10 v1.3).
+
+        False: it is no longer an unconfirmed current version, so roll everything back.
+        """
+        values = {"status": "REPLACED"}
+        table = RECOMMENDATIONS
+        self._check_update(table.name, values)
+        return self._updated_one(
+            table.update()
+            .where(table.c.id == recommendation_id, table.c.status.in_(_REPLACEABLE))
+            .values(**values)
+        )
 
     def update_terminal_recommendation(
         self, recommendation_id: int, values: Mapping[str, object]

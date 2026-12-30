@@ -72,7 +72,7 @@ AI Part 2, consuming `queue:part2`; B8 is a separate worker on `queue:yard` (DEC
 ## Writes
 
 - `solver_run`, `solver_run_model_version`
-- `recommendation`, `recommendation_option`, `recommendation_option_tug`, `recommendation_rationale_factor`
+- `recommendation`, `recommendation_option`, `recommendation_option_tug`, `recommendation_rationale_factor`. When a request is solved again, its previous `PENDING_REVIEW` or `MODIFIED_BY_STAFF` version is set to `REPLACED` in the same transaction (CT-10 v1.3); nothing else on another recommendation is changed
 - `terminal_recommendation` (generation result only; the Backend creates the row and writes decisions and export fields), `yard_placement_item`
 
 ## Never

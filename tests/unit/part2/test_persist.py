@@ -12,6 +12,7 @@ from common.runtime.errors import ErrorCategory, JobError
 from part2.filter import BindingConstraint, Kind
 from part2.outcomes import SolveOutcome, handle_solve
 from part2.persist import (
+    CurrentVersion,
     OptionEstimate,
     PersistError,
     RunPlan,
@@ -48,6 +49,7 @@ def plan(outcome: SolveOutcome, port: PortState | None = None, **changes: Any) -
         "estimates": estimates(outcome),
         "term_ids": TERMS,
         "constraint_type_ids": {},
+        "previous_versions": {},
         "current_versions": {},
         "model_version_ids": (),
         "generated_at": NOW,
@@ -75,6 +77,7 @@ class FakeRepo:
     def __init__(self) -> None:
         self.rows: list[tuple[str, dict[str, object]]] = []
         self._ids = iter(range(900, 10_000))
+        self.replaceable = True
 
     def insert(self, table: str, row: dict[str, object]) -> int:
         self.rows.append((table, dict(row)))
@@ -83,8 +86,17 @@ class FakeRepo:
     def insert_many(self, table: str, rows: list[dict[str, object]]) -> None:
         self.rows.extend((table, dict(row)) for row in rows)
 
+    def replace_recommendation(self, recommendation_id: int) -> bool:
+        self.rows.append(("REPLACE", {"id": recommendation_id}))
+        return self.replaceable
+
     def table(self, name: str) -> list[dict[str, object]]:
         return [row for table, row in self.rows if table == name]
+
+
+def both(version: CurrentVersion) -> dict[str, Any]:
+    """The same current version before the solve and in the write transaction."""
+    return {"previous_versions": {REQUEST: version}, "current_versions": {REQUEST: version}}
 
 
 # --- the plan --------------------------------------------------------------------------------
@@ -134,28 +146,81 @@ def test_a_delay_replan_request_is_written_with_its_purpose() -> None:
     outcome = handle_solve(
         two_requests(), [REQUEST], context(), FOUR_HOURS, SETTINGS, replan_request_ids=[REQUEST]
     )
-    run = plan(outcome, current_versions={REQUEST: "CONFIRMED"})
+    run = plan(outcome, **both(CurrentVersion(41, "CONFIRMED")))
     assert run.recommendations[0].values["purpose"] == "DELAY_REPLAN"
+    assert run.recommendations[0].replaces is None
 
 
-# --- regenerate: INT-B11 -------------------------------------------------------------------
+# --- regenerate: the previous version (CT-10 v1.3) -----------------------------------------
 
 
 @pytest.mark.parametrize("status", ["PENDING_REVIEW", "MODIFIED_BY_STAFF"])
-def test_a_request_with_a_current_version_is_refused_before_any_write(status: str) -> None:
-    with pytest.raises(JobError) as caught:
-        plan(solved(), current_versions={REQUEST: status})
+def test_the_previous_version_is_replaced_before_the_new_one_is_inserted(status: str) -> None:
+    repo = FakeRepo()
+    write_run(repo, RUN_ID, plan(solved(), **both(CurrentVersion(41, status))))  # type: ignore[arg-type]
+    assert repo.rows[0] == ("REPLACE", {"id": 41})
+    assert repo.rows[1][0] == "recommendations"
+    assert len(repo.table("REPLACE")) == 1
+
+
+def test_a_fifo_plan_replaces_the_previous_version_too() -> None:
+    repo = FakeRepo()
+    write_run(repo, RUN_ID, plan(fifo(), **both(CurrentVersion(41, "PENDING_REVIEW"))))  # type: ignore[arg-type]
+    assert repo.table("REPLACE") == [{"id": 41}]
+
+
+def test_a_first_recommendation_replaces_nothing() -> None:
+    repo = FakeRepo()
+    write_run(repo, RUN_ID, plan(solved()))  # type: ignore[arg-type]
+    assert repo.table("REPLACE") == []
+
+
+def test_a_version_that_can_no_longer_be_replaced_stops_the_run_before_its_insert() -> None:
+    repo = FakeRepo()
+    repo.replaceable = False
+    with pytest.raises(JobError, match="changed") as caught:
+        write_run(repo, RUN_ID, plan(solved(), **both(CurrentVersion(41, "PENDING_REVIEW"))))  # type: ignore[arg-type]
     assert caught.value.category is ErrorCategory.PRECONDITION_FAILED
-    assert "INT-B11" in caught.value.message and status in caught.value.message
+    assert repo.table("recommendations") == []
 
 
 def test_a_confirmed_request_may_only_be_replanned() -> None:
-    with pytest.raises(JobError, match="only REPLAN"):
-        plan(solved(), current_versions={REQUEST: "CONFIRMED"})
+    with pytest.raises(JobError, match="only REPLAN") as caught:
+        plan(solved(), **both(CurrentVersion(41, "CONFIRMED")))
+    assert caught.value.category is ErrorCategory.PRECONDITION_FAILED
 
 
-def test_a_request_without_options_is_not_refused_for_its_current_version() -> None:
-    assert plan(infeasible(), current_versions={REQUEST: "PENDING_REVIEW"}).recommendations == ()
+@pytest.mark.parametrize(
+    ("before", "now"),
+    [
+        (CurrentVersion(41, "PENDING_REVIEW"), CurrentVersion(42, "MODIFIED_BY_STAFF")),
+        (CurrentVersion(41, "PENDING_REVIEW"), CurrentVersion(41, "MODIFIED_BY_STAFF")),
+        (CurrentVersion(41, "PENDING_REVIEW"), CurrentVersion(41, "CONFIRMED")),
+        (CurrentVersion(41, "PENDING_REVIEW"), None),
+        (None, CurrentVersion(42, "PENDING_REVIEW")),
+    ],
+)
+def test_a_version_that_changed_during_the_solve_refuses_the_run(
+    before: CurrentVersion | None, now: CurrentVersion | None
+) -> None:
+    with pytest.raises(JobError) as caught:
+        plan(
+            solved(),
+            previous_versions={} if before is None else {REQUEST: before},
+            current_versions={} if now is None else {REQUEST: now},
+        )
+    assert caught.value.category is ErrorCategory.PRECONDITION_FAILED
+
+
+def test_a_request_without_options_is_neither_compared_nor_replaced() -> None:
+    run = plan(
+        infeasible(),
+        previous_versions={REQUEST: CurrentVersion(41, "PENDING_REVIEW")},
+        current_versions={REQUEST: CurrentVersion(42, "MODIFIED_BY_STAFF")},
+    )
+    repo = FakeRepo()
+    write_run(repo, RUN_ID, run)  # type: ignore[arg-type]
+    assert run.recommendations == () and repo.table("REPLACE") == []
 
 
 # --- schema checks before the write ---------------------------------------------------------
