@@ -2151,6 +2151,7 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 | AI-070 | Model registry: champion read, artefact hash and what waits for grants | AI Team | Proposed |
 | AI-007 | Peak-time score: a model trained on system feedback | AI Team | Proposed |
 | AI-047 | A7 demand and peak congestion: interface, cold-start baseline, model seam and feedback contract | AI Team | Proposed |
+| AI-048 | Part 1 run: channel choice, half-hour steps, usable steps, missing data, discarded and manual runs | AI Team | Proposed |
 
 ### AI-001 · AI scope and component inventory
 
@@ -2836,3 +2837,23 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 - Channel choice per request (AI-048).
 - A current-direction source, if the worst-case head current proves too strict.
 - Real `MIN_UKC_M` rows (DEC-30 TR-10, DEFERRED; Marine Safety Officer through CT-25).
+
+### AI-048 · Part 1 run: channel choice, half-hour steps, usable steps, missing data, discarded and manual runs
+
+| | |
+| --- | --- |
+| Source | AI-048 (backlog: "Discard if the request is no longer CUSTOMS_APPROVED; retry technical failures up to 3; write results in one transaction") · UML 2.10 · architecture §7.5, §7.6, §7.9 · DEC-07 · DEC-08 · DEC-24 (follow-up: hourly values at 30-minute steps) · CT-08 §7 · CT-09 · CT-14 · AI-043 item 4 · AI-044 and AI-045 follow-ups left to AI-048 · `schema.sql` (`navigation_channels`, `blocked_periods`, `part1_runs`) |
+| Owner | AI Team |
+| Status | Proposed |
+| Affects | AI-049 · AI-080 · AI-090 · Backend Team · Frontend Team (P-37) |
+| Decision | ______ |
+| Proposed change | 2026-12-30 · AI-048 · (D1) **Channel:** requests have no link to a channel, so every active `navigation_channels` row must pass the transit check; no active channel is `CONFIGURATION_ERROR`. (D2) **Hourly values at the steps:** wind, gust, visibility, waves, current and tide are interpolated linearly at each mark, only between samples at most `part1_max_interpolation_gap_minutes` apart, as AI-043 item 4 does for surge; otherwise the reading is missing. Nothing is extrapolated. (D3) **Usable step:** a step is the time between two neighbouring marks, and is usable only when every check passes at both ends, with one same berth passing at both. A window is a run of usable steps of at least `part1_min_window_minutes`; a shorter free stretch is neither a window nor a blocked period. (D4) **Missing data and no window:** the outcome is `ENV_DATA_UNAVAILABLE`, without a proposal, when limits alone would leave a window; otherwise `NO_FEASIBLE_WINDOW`. (D5) **Missing-data periods** are stored in `blocked_periods` under the limit that could not be checked, separate from exceeded periods; the table has no reason column, so only the `part1_run_assessed` log line tells them apart. A channel and a berth failing together give one `MIN_UKC_M` period. (D6) **Discarded run:** a request that is not `CUSTOMS_APPROVED`, at the start or when the result is written, ends the run as FAILED / `PRECONDITION_FAILED`, never retried, with nothing written. The second check takes a shared lock (`FOR SHARE`) until commit. (D7) **Manual run:** a `MANUAL_DATA` job's run must be `MANUAL`, `SUCCESS` and of the same request, otherwise `PRECONDITION_FAILED`. No provider is asked and no age limit applies; hours it does not cover are missing. (8) **Grid:** fixed UTC marks from the first at or after now to the last inside `part1_assessment_horizon_hours`. (9) **REPLACED:** the worker never sets it (DEC-08); its C-06 names the new proposal · Reason: no document settles these points, and the backlog and DEC-24 leave some of them to AI-048 · Evidence: `part1/run/`; `tests/unit/part1/run/`; `tests/integration/test_part1_run.py` on branch `feature/AI-048-part1-run-orchestrator` · Impact: windows can only be fewer or shorter than with a looser reading; a port with a second, shallow active channel would block deep vessels (D1) · Awaiting: AI Team (owner); Marine Safety Officer for D1 to D4 |
+| Approval | None yet as the team decision. The user approved the AI-048 plan, including D1 to D7, on 2026-12-30. |
+
+**Follow-ups (open):**
+
+- Backend Team: a reason column on `blocked_periods` (D5), and how a discarded run is shown to staff (D6).
+- Backend Team and Marine Safety Officer: windows cover the horizon from now, whatever the `requested_eta`, so a vessel due after the horizon gets windows before its ETA. Is that intended?
+- Clearance is checked for the entry only, not for the stay at the berth at a later low tide (B2, AI-045 follow-up).
+- Gust and visibility are read but not checked: no constraint code for them is seeded (AI-009 criterion 1).
+- AI-090: the Part 1 worker needs `AI_ARTIFACT_DIR`, and `run_worker(definition(env), …)` as its start command.

@@ -49,13 +49,32 @@ repository.insert_many("demand_forecast_slots", slot_rows(result))
 - **A bad model** never fails a run: every slot falls back to the baseline and `demand_model_fallback` is logged.
 - **Feedback:** `common/demand_feedback.py` is the contract for what the loop stores. Its tables don't exist yet (CT-17, Proposed), so nothing is written.
 
+## The run (AI-048)
+
+`part1/run` handles one `queue:part1` job through the shared runtime, which claims the run, retries, commits and sends C-06.
+
+1. The request must be `CUSTOMS_APPROVED`, at the start and again (locked) before anything is stored. Otherwise the run is discarded: FAILED, `PRECONDITION_FAILED`.
+2. Forecast: a fresh pull, usable stored data, or the MANUAL run of a `MANUAL_DATA` job.
+3. Tide, surge, then A4 and A5 at every time mark (`assessment.py`, pure).
+4. The proposal, windows, blocked periods and demand slots, in one transaction.
+
+| Outcome | Proposal | Windows |
+|---|---|---|
+| `WINDOWS_FOUND` | yes | one or more |
+| `NO_FEASIBLE_WINDOW` | yes, with blocked periods (DEC-07) | none |
+| `ENV_DATA_UNAVAILABLE` | none | none |
+
+The choices no document settles are **Proposed** (AI-048 task decision): every active channel must pass; hourly values are interpolated; a step must pass at both its ends; no window only because readings are missing is `ENV_DATA_UNAVAILABLE`.
+
+`part1.run.job.definition(env)` builds the worker and needs `AI_ARTIFACT_DIR`. Until the Part 1 settings and a `MIN_UKC_M` limit are seeded, a run fails with `CONFIGURATION_ERROR`.
+
 ## Writes
 
 - `forecast_run`, `environment_forecast_point` (`SCHEDULED`, `ON_DEMAND`; the Backend writes `MANUAL`)
 - `tide_prediction_run`, `tide_prediction_point`
 - `demand_forecast_slot`
 - `part1_run` (the Backend creates it; Part 1 updates status, outcome, retries and the proposal link)
-- `entry_window_proposal`, `feasible_window`, `blocked_period` (Part 1 creates `PROPOSED` and marks `REPLACED`; the Backend writes `CONFIRMED` / `REJECTED`)
+- `entry_window_proposal`, `feasible_window`, `blocked_period` (Part 1 creates `PROPOSED`; the Backend writes `CONFIRMED`, `REJECTED` and `REPLACED`, DEC-08)
 
 ## Never
 
