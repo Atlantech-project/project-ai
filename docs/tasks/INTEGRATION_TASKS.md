@@ -138,3 +138,14 @@ DEC-30 TR-01 / TR-02 are AI Team values (R8), not an external request.
 - `register_version` reads `ml_models` with `FOR UPDATE`, which `w_part3` may not do (MySQL error 1142); `FOR SHARE` is allowed.
 
 Found by reading the code and the PortHub grants; confirmed on 2026-12-29 against MySQL with the PortHub grants for `w_part3`.
+
+## Update 2026-12-30 (AI-073, Part 3 scheduling)
+
+**Requests for the Backend Team (drafted, not sent):**
+
+- Review the CT-18 Proposed value of `part3_evaluation_cron`: `0 2 * * *` (daily at 02:00 UTC). Seed it once it is approved. Until then every Part 3 run fails with `CONFIGURATION_ERROR`.
+- Check the format when the PORT_GM saves this key: `min` / `max` can't catch an invalid cron. The worker accepts five numeric fields with `*`, lists, ranges and steps, and refuses names such as `MON` and shortcuts such as `@daily`.
+- Record DEC-31 (Closed 2026-12-30, Option 1) in PortHub, where it is still Open.
+- An `EVALUATED` message currently means that the run finished, not that metrics were computed: no evaluation step exists yet.
+
+**For AI-090 (AI Team):** run one Part 3 worker per port. The lock prevents overlapping runs, not a repeat of a finished slot.

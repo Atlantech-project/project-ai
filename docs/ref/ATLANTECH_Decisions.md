@@ -48,7 +48,7 @@ This file lists every decision that must be closed before implementation, every 
 | DEC-28 | Definition of moves | AI Team | Closed | Sprint 3 |
 | DEC-29 | Yard recommendation method, objective and confidence | AI Team | Closed | Sprint 3 |
 | DEC-30 | Numeric thresholds register | AI Team | Open | Sprint 2 |
-| DEC-31 | Part 3 scheduling host | AI Team | Open | Sprint 6 |
+| DEC-31 | Part 3 scheduling host | AI Team | Closed | Sprint 6 |
 | DEC-32 | Availability semantics for pilots and tug masters | AI Team | Closed | Sprint 3 |
 | DEC-33 | Manual-planning baseline | AI Team | Open | Sprint 7 |
 | DEC-34 | Building A4 rules on synthetic data | AI Team | Closed | Sprint 3 |
@@ -1233,10 +1233,10 @@ Weekday and month are not inputs: the weekday effect is small (Sunday ≈ 7 % lo
 | --- | --- |
 | Source | OD-17 |
 | Owner | AI Team |
-| Status | Open |
+| Status | Closed |
 | Closing task | DEC-31 · Sprint 6 |
 | Affects | AI-073 |
-| Decision | ______ |
+| Decision | Closed (2026-12-30): Option 1. A scheduler inside the Part 3 worker starts PART3_EVALUATION at the cadence in part3_evaluation_cron. There is no queue:part3 and no Laravel call. A database lock prevents overlapping runs. Approved by the AI Team (Menna), 2026-12-30. |
 
 <div dir="rtl">
 
@@ -2167,7 +2167,7 @@ Decisions that belong to one AI backlog task and have no `DEC-` ID. Each is keye
 **Follow-ups (they don't reopen the decision):**
 
 - The supplied record's decision date is blank; add it if the AI Lead or Team Lead provides it.
-- DEC-21 (B4 rule), DEC-25 (A6 and confidence) and DEC-29 (B8 method) are Closed (DEC-21 and DEC-25 on 2026-11-05, DEC-29 on 2026-11-07). Still open: DEC-31 (Part 3 host).
+- DEC-21 (B4 rule), DEC-25 (A6 and confidence) and DEC-29 (B8 method) are Closed (DEC-21 and DEC-25 on 2026-11-05, DEC-29 on 2026-11-07). DEC-31 (Part 3 host) is Closed (2026-12-30).
 - `Master_Context.md` §6.4 calls C3/C4 "future work", while this decision and Architecture §9.5 call them data-gated. The owner of `Master_Context.md` should align its wording.
 
 ### AI-010 · AI code repository location and module structure

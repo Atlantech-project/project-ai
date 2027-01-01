@@ -99,7 +99,7 @@ Six English rows, all version 1, delivered by INT-Q4 in PortHub PR #97 (author M
 | `ukc_squat_cb_max` (new) | `port_settings` | Not in CT-18 §4 yet. Proposed 2026-12-26: DECIMAL 0.85, in a CT-18 Proposed change row and DEC-30 TR-26 (AI-045, A5 squat model). Awaiting the Marine Safety Officer / domain reviewer and the Backend Team. Not in `seed-spec.json` until CT-18 is Approved | AI Team; Backend Team reviews |
 | `part1_assessment_horizon_hours` · `part1_time_step_minutes` · `part1_min_window_minutes` · `demand_slot_minutes` | `port_settings` | DEC-24 (Open) | AI Team |
 | `run_stale_after_seconds` | `port_settings` | CT-18 §4 / §7 calculation (register TR-24) | AI Team |
-| `part3_evaluation_cron` | `port_settings` | DEC-31 (Open) | AI Team |
+| `part3_evaluation_cron` | `port_settings` | DEC-31 Closed 2026-12-30. Value Proposed: `0 2 * * *`, in a CT-18 Proposed change row (AI-073). Not in `seed-spec.json` until CT-18 is Approved | AI Team; Backend Team reviews |
 | `drift_psi_threshold` · `drift_mae_threshold` | `port_settings` | DEC-30 (Open); register TR-01, TR-02 | AI Team |
 
 ## AI-009 acceptance criteria

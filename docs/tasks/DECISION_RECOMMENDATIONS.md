@@ -5,7 +5,7 @@ Setup record (not in the backlog), written for the user as AI Team owner. Each i
 | ID | Question | Recommendation | Status |
 |---|---|---|---|
 | R1 | Accept the seven AI task decisions written this session? | Yes, as written. The one with business weight is AI-055 item (1): `RESOURCE_COST` = tugs assigned ÷ `N_cap` | RECOMMENDED · REQUIRES OWNER CONFIRMATION |
-| R2 | DEC-31: where does Part 3 scheduling run? | Option 1, a scheduler inside the Part 3 worker | RECOMMENDED |
+| R2 | DEC-31: where does Part 3 scheduling run? | Option 1, a scheduler inside the Part 3 worker | APPROVED 2026-12-30 (AI Team, Menna); DEC-31 Closed |
 | R3 | How does AI-045 (A5 UKC with squat) get built before AI-043 exists? | Build it on labelled synthetic series, as DEC-34 did for A4 | NO LONGER APPLIES (2026-12-26): AI-043 is DONE (PR #94), so A5 reads the real tide and surge interfaces; the open point is now the domain reviewer's sign-off of the Proposed formula (AI-045 task decision) |
 | R4 | Close DEC-07 (and DEC-24) so AI-007 can close? | DEC-07: Option 1, the recommendation the entry already marks "agreed" | RECOMMENDED |
 | R5 | DEC-22: financial impact in ranking | Keep it Open; AI-055 ranks by DEC-23 only | No action |
@@ -22,6 +22,8 @@ Setup record (not in the backlog), written for the user as AI Team owner. Each i
 - **Owner:** AI Team. After you approve, each entry gets its Status, Decision and approver filled in on `develop`.
 
 ## R2 · DEC-31, Part 3 scheduling host (unblocks AI-073)
+
+**Decided 2026-12-30:** Option 1, approved by the AI Team (Menna). The older status tables further down this file are kept as history.
 
 - **Options:** (1) a scheduler inside the Part 3 worker; (2) the Laravel scheduler enqueues, which needs a new queue.
 - **Recommendation:** Option 1, the one the entry already recommends.

@@ -6,6 +6,13 @@ AI Part 3, the feedback loop: evaluates the AI against actual outcomes and impro
 
 AI Part 3, running periodically. It has no user queue and reads and writes MySQL locally.
 
+A scheduler inside the worker starts the evaluation (DEC-31, AI-073). Start it with `python -m part3.scheduler.loop`.
+
+- **Cadence:** `part3_evaluation_cron` in `port_settings`, a 5-field cron in UTC, read every minute. Proposed value `0 2 * * *` (CT-18). While the key is missing or invalid, the job fails with `CONFIGURATION_ERROR`, reported once per problem.
+- **No evaluation steps yet:** a run writes no metric and logs `steps: 0`. It still reports `EVALUATED`. `OVERRIDE_RATE` must not be scheduled before R9 is approved.
+- **Run one Part 3 worker per port.** The database lock prevents overlapping runs, but a second worker could repeat a slot that has already finished.
+- A run missed while the worker is down is not caught up.
+
 ## Components
 
 | ID | Component | Status |
@@ -29,7 +36,6 @@ AI Part 3, running periodically. It has no user queue and reads and writes MySQL
 ## Pending
 
 - OQ-1: Python tooling, version, dependency management and environment.
-- DEC-31: Part 3 scheduling host (Open).
 - OQ-7: location of model-artefact tooling. Artefacts stay on the local file volume (`ml_model_version.artifact_path`, §9.4).
 
 ## References
